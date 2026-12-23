@@ -45,7 +45,7 @@ export const LEVELS: Level[] = [
     id: 4, chapter: CHAPTER, title: 'Copy the right part', story: 'Shop search. Every request needs one Search and one Catalog.',
     traffic: { rate: 200, durationSec: 10 }, goalMs: 150, budget: 9, must: [['search'], ['catalog']],
     bricks: [balancer(1), service('search', 'Search', 80, 13, 2, 3), service('catalog', 'Catalog', 20, 14, 3, 2)],
-    hints: ['Look at which part is full and which is half empty.', 'Copy only the part that is full. The other one can be shared.', 'Let the balancer send to Search first.'],
+    hints: ['Look at which part has the longest line, and which one never fills up.', 'Copy only the part that is full. The other one can be shared.', 'Let the balancer send to Search first.'],
     solution: build('lb-1>search-1 lb-1>search-2 search-1>catalog-1 search-2>catalog-1'),
     wrong: [{ name: 'two catalogs, one search', build: build('lb-1>catalog-1 lb-1>catalog-2 catalog-1>search-1 catalog-2>search-1') }, { name: 'one of each', build: build('search-1>catalog-1') }],
   },

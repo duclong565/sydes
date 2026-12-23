@@ -18,6 +18,7 @@ import { useLevelRun } from './use-level-run.js';
 
 const [MAX_REFUSED, ALL] = [0.01, 0.95]; // the agent decides with the same numbers
 const nameOf = (level: Level, key: string): string => level.bricks.find((b) => b.key === key)?.name ?? key;
+const NONE: string[] = [];
 const WAIT = 'Wait until this run is over, or stop it.';
 const HINT_NAMES = ['Where to look', 'The idea', 'Show me one step'];
 const percent = (share: number): string => `${share > 0 && share < 0.01 ? '<1' : num(share * 100)}%`;
@@ -32,7 +33,11 @@ function story(level: Level, d: Design, o: Outcome): [title: string, detail: str
   const missed = o.work?.filter((w) => w.done < w.of * ALL).sort((a, b) => a.done - b.done)[0];
   if (missed) return [`${nameOf(level, missed.brick)} did not see every request`, `It handled ${num(missed.done)} of ${num(missed.of)}.`];
   const full = (o.refused ?? 0) > MAX_REFUSED;
-  if (jam && full && jam.refusedPerSec > 0) return [`${labelOf(d, jam.nodeId)} was full`, `${num(jam.perSec)} requests came in each second. It turned away ${num(Math.max(1, jam.refusedPerSec))} of them.`];
+  if (jam && full && jam.refusedPerSec > 0) {
+    const calls = cables(d).filter((c) => c.from === jam.nodeId).map((c) => labelOf(d, c.to)).join(' and ');
+    const held = calls && jam.waitMs > jam.ownMs ? ` Each one kept its place for ${num(jam.ownMs + jam.waitMs)} ms, ${num(jam.waitMs)} of them waiting for ${calls}.` : '';
+    return [`${labelOf(d, jam.nodeId)} was full`, `${num(jam.perSec)} requests came in each second. It turned away ${num(Math.max(1, jam.refusedPerSec))} of them.${held}`];
+  }
   const title = full || o.avgMs === null ? `${percent(o.refused ?? 1)} of the requests failed` : `${num(o.avgMs)} ms. The goal is under ${num(level.goalMs)}`;
   return [title, jam && !full ? `${labelOf(d, jam.nodeId)} keeps every request for ${num(jam.ownMs)} ms.` : 'Not every part could be measured.'];
 }
@@ -48,7 +53,8 @@ function coach(d: Design, check: Check, run: ReturnType<typeof useLevelRun>, out
 }
 
 export function Play({ level, next }: { level: Level; next: Level | null }) {
-  const { keep, mark } = useProgress();
+  const { keep, mark, seen } = useProgress();
+  const failed = useProgress((s) => s.failed[level.id]) ?? NONE;
   const saved = useProgress((s) => s.boards[level.id]);
   const d = useMemo(() => reopen(level, saved), [level, saved]);
   const [selected, select] = useState<string | null>(null);
@@ -56,7 +62,6 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
   const [call, setCall] = useState<string | null>(null);
   const [asking, setAsking] = useState<ActiveRun[] | null>(null); // the person's own systems that would have to stop
   const [problem, setProblem] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string[]>([]);             // builds seen failing on this visit
   const [previous, setPrevious] = useState<Outcome | null>(null);
   const run = useLevelRun(level.id);
   const now = useLive((s) => s.now);
@@ -114,7 +119,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
     if (outcome.result === 'passed') { mark(level.id, { done: true }); stage.current?.celebrate(); }
     if (outcome.result === 'failed') {
       if (call && culprit && keyOf(culprit) === call) mark(level.id, { called: true });
-      setFailed((f) => [...f, key]);
+      seen(level.id, key);
     }
   }, [outcome]);
   useEffect(() => { if (!run.busy && !live) { setCall(null); } if (run.outcome && !live) setPrevious(run.outcome); }, [key]);
@@ -232,8 +237,8 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
           {level.id > 0 && (
             <>
               <h2 id="dock-call">Call it</h2>
-              <p>{failed.includes(key) ? 'You have seen this build fail. Change it to call again.' : 'Think it will jam? Say where first.'}</p>
-              <div className="act calls">{callable.map((b) => <button key={b.key} className="btn small" aria-pressed={call === b.key} disabled={run.busy || failed.includes(key)} onClick={() => setCall(call === b.key ? null : b.key)}>{b.name}</button>)}</div>
+              <p>{failed.includes(key) ? 'You have seen this build fail. Change it to call again.' : callable.length < 2 ? 'With one kind of brick there is nothing to guess.' : 'Think it will jam? Say where first. A right call is marked on the map.'}</p>
+              <div className="act calls">{callable.map((b) => <button key={b.key} className="btn small" aria-pressed={call === b.key} disabled={run.busy || failed.includes(key) || callable.length < 2} onClick={() => setCall(call === b.key ? null : b.key)}>{b.name}</button>)}</div>
             </>
           )}
         </section>

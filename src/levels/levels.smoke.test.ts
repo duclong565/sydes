@@ -17,7 +17,7 @@ describe.skipIf(!process.env.RUN_DOCKER)('levels on real docker', () => {
 
   // Levels run side by side, the builds of one level after each other: they share a run name.
   it.concurrent.each(LEVELS.filter((l) => only === undefined || String(l.id) === only).map((l) => [l.id, l] as const))('level %i: only the solution passes, every time', async (_id, level) => {
-    const agent = buildServer({ runner: new RealRunner(), runRoot: mkdtempSync(join(tmpdir(), 'sds-lv-')) });
+    const agent = buildServer({ levelIdleMs: 3_600_000, runner: new RealRunner(), runRoot: mkdtempSync(join(tmpdir(), 'sds-lv-')) });
     agents.push(agent);
     const play = async (name: string, build: Build, want: string) => {
       const got: string[] = [];

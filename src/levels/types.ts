@@ -38,7 +38,7 @@ export interface Level {
   wrong: { name: string; build: Build }[];
 }
 
-export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number }
+export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number; waitMs: number }
 export interface Outcome {
   result: 'passed' | 'failed' | 'unclear'; // unclear = could not be measured fairly; it does not count
   avgMs: number | null;

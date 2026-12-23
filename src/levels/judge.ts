@@ -36,7 +36,7 @@ export function judge(level: Pick<Level, 'goalMs' | 'traffic' | 'sources' | 'kee
     const most = load.perNode.filter((n) => onTheWay.has(n.nodeId)).sort((a, b) => (full ? b.refused - a.refused : 0) || b.ownMs - a.ownMs)[0];
     return {
       result: 'failed', ...numbers,
-      ...(most && load.perNodeComplete ? { jam: { nodeId: most.nodeId, perSec: (most.requests + most.refused) / durationSec, refusedPerSec: most.refused / durationSec, ownMs: most.ownMs } } : {}),
+      ...(most && load.perNodeComplete ? { jam: { nodeId: most.nodeId, perSec: (most.requests + most.refused) / durationSec, refusedPerSec: most.refused / durationSec, ownMs: most.ownMs, waitMs: most.waitMs } } : {}),
     };
   }
   if (!level.keepUp && !level.every) return { result: 'passed', ...numbers };

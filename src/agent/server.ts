@@ -27,6 +27,7 @@ export interface AgentDeps {
   runRoot?: string;
   examplesDir?: string;
   statsSource?: StatsSource;
+  levelIdleMs?: number; // how long a level may run without anybody asking about it
 }
 
 export interface AgentServer {
@@ -37,6 +38,7 @@ export interface AgentServer {
 export function buildServer(deps: AgentDeps): AgentServer {
   const compile = deps.compile ?? compileFn;
   const examplesDir = deps.examplesDir ?? 'examples';
+  const levelIdleMs = deps.levelIdleMs ?? 90_000; // hidden browser tabs may ask only once a minute
   const runs = new RunStore();
   const controller = new ExperimentController(deps.runner, { runRoot: deps.runRoot });
   const k6 = new K6Runner(deps.runner);
@@ -132,6 +134,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
     const { runId } = req.params as { runId: string };
     const rec = runs.get(runId);
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
+    rec.askedAt = Date.now();
     if (rec.state === 'running') rec.services = await controller.status(runId);
     else if (rec.state === 'starting') rec.services = await controller.status(runId).catch(() => []); // half-written while compose works
     return { runId, state: rec.state, services: rec.services, error: rec.error, outcome: rec.outcome, ...loadState(rec) };
@@ -259,6 +262,13 @@ export function buildServer(deps: AgentDeps): AgentServer {
     const rec = await launch(checked.graph);
     if ('code' in rec) return reply.code(rec.code).send(rec.body);
     rec.levelTask = playLevel(rec, level, checked.load);
+    // A closed tab cannot say goodbye, so a level nobody has asked about for a while is removed.
+    rec.askedAt = Date.now();
+    const watch = setInterval(() => {
+      if (rec.state === 'stopped') clearInterval(watch);
+      else if (Date.now() - rec.askedAt! > levelIdleMs) void teardown(rec);
+    }, levelIdleMs / 4);
+    watch.unref();
     return reply.code(202).send({ runId: rec.id, state: rec.state });
   });
 

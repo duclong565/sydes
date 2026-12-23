@@ -34,6 +34,7 @@ export interface RunRecord {
   sampler: Sampler;
   ending?: Promise<string | undefined>;  // teardown in progress
   outcome?: Outcome;        // a level run: how it ended
+  askedAt?: number;         // when somebody last asked for its status
   levelTask?: Promise<void>; // its load and verdict (await in tests)
   cleanup?: Promise<unknown>; // second teardown, for a stack that was still coming up
 }

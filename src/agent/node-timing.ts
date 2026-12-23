@@ -21,6 +21,7 @@ export interface Samples { at: number; services: Map<string, ServiceSample>; wor
 /** ownMs = time spent in the service itself, without waiting in line or for the services it calls. */
 export interface NodeTiming {
   nodeId: string; requests: number; avgMs: number; ownMs: number;
+  waitMs: number; // for what it calls, on average; it keeps its place meanwhile
   ok: number; failedOwn: number; failedCall: number; failedPublish: number; refused: number;
 }
 
@@ -115,6 +116,7 @@ export function diffTimings(before: Samples, after: Samples, nodes: GraphNode[])
       requests,
       avgMs: requests ? (total / requests) * 1000 : 0,
       ownMs: requests ? (Math.max(0, total - (b.wait - a.wait) - (b.line - a.line)) / requests) * 1000 : 0,
+      waitMs: requests ? ((b.wait - a.wait) / requests) * 1000 : 0,
       ok: b.ok - a.ok,
       failedOwn: b.failedOwn - a.failedOwn,
       failedCall: b.failedCall - a.failedCall,

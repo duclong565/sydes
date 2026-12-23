@@ -9,7 +9,7 @@ const graph: Graph = {
   nodes: [{ id: 'a', type: 'service', label: 'A', config: { loadRate: 100 } }, { id: 'k', type: 'kafka', label: 'K' }, { id: 'w-1', type: 'worker', label: 'W' }, { id: 'v-1', type: 'worker', label: 'V' }],
 };
 const second = (failed: number | null, avgMs: number | null = 40) => ({ failed, avgMs });
-const timing = (nodeId: string, over: object = {}) => ({ nodeId, requests: 1000, avgMs: 40, ownMs: 40, ok: 1000, failedOwn: 0, failedCall: 0, failedPublish: 0, refused: 0, ...over });
+const timing = (nodeId: string, over: object = {}) => ({ nodeId, requests: 1000, avgMs: 40, ownMs: 40, waitMs: 0, ok: 1000, failedOwn: 0, failedCall: 0, failedPublish: 0, refused: 0, ...over });
 const load = (o: { failed?: number; avg?: number | null; seconds?: LoadResult['seconds']; saturated?: boolean; requests?: number; perNode?: LoadResult['perNode']; complete?: boolean } = {}): LoadResult => ({
   startedAt: 1,
   seconds: 'seconds' in o ? o.seconds : Array(10).fill(second(o.failed ?? 0, o.avg === undefined ? 40 : o.avg)),

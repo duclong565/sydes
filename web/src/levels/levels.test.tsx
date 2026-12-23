@@ -23,7 +23,7 @@ const levels: Level[] = [
   { id: 1, chapter, title: 'Doors open', story: 'Tickets.', traffic: { rate: 150, durationSec: 10 }, goalMs: 80, maxParts: 3, hints: ['one', 'two', 'three'], bricks: [service('desk', 'Desk', 40, 4), service('hall', 'Hall', 150, 18)] },
   { id: 2, chapter, title: 'Equal shares', story: 'Resale.', traffic: { rate: 240, durationSec: 10 }, goalMs: 80, hints: [], bricks: [service('big', 'Big', 40, 8)] },
 ];
-const FULL: Outcome = { result: 'failed', avgMs: 77, refused: 0.35, jam: { nodeId: 'desk-1', perSec: 150, refusedPerSec: 52, ownMs: 41 } };
+const FULL: Outcome = { result: 'failed', avgMs: 77, refused: 0.35, jam: { nodeId: 'desk-1', perSec: 150, refusedPerSec: 52, ownMs: 41, waitMs: 0 } };
 const PASSED: Outcome = { result: 'passed', avgMs: 41, refused: 0 };
 
 let replies: Record<string, unknown>;
@@ -45,7 +45,7 @@ beforeEach(() => {
   sent = [];
   board.parties = 0;
   vi.stubGlobal('WebSocket', MockWS);
-  useProgress.setState({ boards: {}, marks: {} });
+  useProgress.setState({ boards: {}, marks: {}, failed: {} });
   useDesign.setState({ design: emptyDesign(), selected: null, past: [], future: [] });
   replies = {
     '/api/levels': levels, '/api/runs': [], '/api/examples': [], '/api/compile': { ok: true, output: { compose: '' } }, '/api/stop': { state: 'stopped' }, '/api/status/': { state: 'starting', services: [] },
@@ -72,11 +72,17 @@ describe('the list of levels', () => {
     show('#level-2');
     expect(await button(/Equal shares/)).toBeDisabled();
   });
-  it('removes what a level left running when the page was closed, and nothing else', async () => {
-    const run = (runId: string) => ({ runId, state: 'running', graph: levels[0] });
-    show('#levels', { '/api/runs': [run('lv_1'), run('mine')] });
+  it('leaves a run of another tab alone', async () => {
+    show('#levels', { '/api/runs': [{ runId: 'lv_1', state: 'running', graph: levels[0] }] });
     await button(/First order/);
-    expect(sent).toEqual(['/api/stop {"runId":"lv_1"}']);
+    expect(sent).toEqual([]);
+  });
+  it('takes over what another tab solved, instead of writing over it', async () => {
+    show('#levels');
+    expect(await button(/Equal shares/)).toBeDisabled();
+    localStorage.setItem('sydes-levels', JSON.stringify({ version: 1, state: { marks: { 0: { done: true } }, boards: {} } }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'sydes-levels' })); });
+    await waitFor(() => expect(screen.getByRole('button', { name: /Equal shares/ })).not.toBeDisabled());
   });
   it('says so when the agent is away', async () => {
     show('#levels', { '/api/levels': undefined });
@@ -86,7 +92,7 @@ describe('the list of levels', () => {
 
 describe('level 0', () => {
   it('leads from the slow menu to the quick one', async () => {
-    show('#level-0', end({ result: 'failed', avgMs: 301, refused: 0, jam: { nodeId: 'slow-1', perSec: 50, refusedPerSec: 0, ownMs: 301 } }));
+    show('#level-0', end({ result: 'failed', avgMs: 301, refused: 0, jam: { nodeId: 'slow-1', perSec: 50, refusedPerSec: 0, ownMs: 301, waitMs: 0 } }));
     await waitFor(() => expect(say()).toMatch(/Press Run it/));
     await press('Run it');
     expect(await screen.findByText('301 ms. The goal is under 100')).toBeInTheDocument();
@@ -121,14 +127,27 @@ describe('a run', () => {
   };
   it('sends the bricks only, says what was full, and remembers a right call once', async () => {
     await one(end(FULL));
+    expect(await button('Desk')).toBeDisabled(); // nothing to guess with one kind
+    await press(/^Hall/);
+    act(() => on().connect('desk-1', 'hall-1'));
     await press('Desk');
     await press('Run it');
     expect(await screen.findByText('Desk was full')).toBeInTheDocument();
     expect(screen.getByText('150 requests came in each second. It turned away 52 of them.')).toBeInTheDocument();
     expect(screen.getByText('You called it: Desk.')).toBeInTheDocument();
-    expect(sent.find((s) => s.includes('/run '))).toBe(`/api/levels/1/run ${JSON.stringify({ build: { parts: [{ id: 'desk-1', brick: 'desk' }], cables: [{ from: GEN, to: 'desk-1' }] } })}`);
+    expect(sent.find((s) => s.includes('/run '))).toBe(`/api/levels/1/run ${JSON.stringify({ build: { parts: [{ id: 'desk-1', brick: 'desk' }, { id: 'hall-1', brick: 'hall' }], cables: [{ from: GEN, to: 'desk-1' }, { from: 'desk-1', to: 'hall-1' }] } })}`);
     expect(useProgress.getState().marks[1]).toEqual({ called: true });
     expect(screen.getByRole('button', { name: 'Desk' })).toBeDisabled(); // the answer is known now
+    await goTo('#levels');
+    await goTo('#level-1');
+    expect(await button('Desk')).toBeDisabled(); // also on the next visit
+  });
+  it('says how long requests kept their place, when that is what filled it', async () => {
+    await one(end({ ...FULL, jam: { ...FULL.jam!, waitMs: 254 } }));
+    await press(/^Hall/);
+    act(() => on().connect('desk-1', 'hall-1'));
+    await press('Run it');
+    expect(await screen.findByText(/kept its place for 295 ms, 254 of them waiting for Hall\./)).toBeInTheDocument();
   });
   it('keeps the last numbers in sight after a change', async () => {
     await one(end(FULL));
@@ -196,8 +215,7 @@ describe('a run', () => {
 describe('free building', () => {
   it('does not take a level for the person’s own run', async () => {
     show('', { '/api/runs': [{ runId: 'lv_1', state: 'running', graph: { experimentId: 'lv_1', nodes: [{ id: 'desk-1', type: 'service', label: 'Desk' }], edges: [] } }] });
-    await waitFor(() => expect(sent).toEqual(['/api/stop {"runId":"lv_1"}']));
-    expect(screen.getByText('Not running')).toBeInTheDocument();
+    expect(await screen.findByText('Not running')).toBeInTheDocument();
     expect(useDesign.getState().design.nodes).toEqual([]);
   });
 });

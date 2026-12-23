@@ -48,7 +48,7 @@ export interface TargetResult {
   saturated: boolean;
 }
 export interface NodeTiming {
-  nodeId: string; requests: number; avgMs: number; ownMs: number;
+  nodeId: string; requests: number; avgMs: number; ownMs: number; waitMs: number;
   ok: number; failedOwn: number; failedCall: number; failedPublish: number;
   refused: number; // turned away because it was full; not part of requests
 }
@@ -83,7 +83,7 @@ export interface Level {
   goalMs: number; maxParts?: number; budget?: number;
   must?: string[][]; start?: Build; bricks: Brick[]; hints: string[];
 }
-export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number }
+export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number; waitMs: number }
 export interface Outcome { result: 'passed' | 'failed' | 'unclear'; avgMs: number | null; refused: number | null; jam?: Jam; problem?: string;
   behind?: { nodeId: string; perSec: number; waiting: number };
   work?: { brick: string; done: number; of: number }[];

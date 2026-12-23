@@ -24,7 +24,7 @@ export function Map({ levels, error }: { levels: Level[] | null; error: string |
                   <button key={l.id} className="lvl" data-state={done ? 'done' : l.id === next ? 'next' : 'shut'} disabled={!open} onClick={() => { location.hash = `level-${l.id}`; }}>
                     <span className="studs" aria-hidden="true"><i /><i /><i /><i /></span>
                     <b>{l.id}</b><span>{l.title}</span>
-                    <small>{done ? `Solved${called ? ', called it' : ''}` : open ? 'Play' : 'Solve an earlier level first'}</small>
+                    <small>{done ? `Solved${called ? ', called it' : ''}` : open ? `Play${called ? ', called it' : ''}` : 'Solve an earlier level first'}</small>
                   </button>
                 );
               })}

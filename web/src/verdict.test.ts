@@ -14,7 +14,7 @@ const graph: Graph = {
 const target = (over: Partial<TargetResult> = {}): TargetResult =>
   ({ slug: 'shop', targetRps: 100, achievedRps: 100, requests: 1000, dropped: 0, droppedRps: 0, errorRate: 0, latencyAvgMs: 50, answeredAvgMs: over.latencyAvgMs ?? 50, latencyP95Ms: 60, latencyMaxMs: 70, saturated: false, ...over });
 const timing = (nodeId: string, ownMs: number, over: Partial<NodeTiming> = {}): NodeTiming =>
-  ({ nodeId, ownMs, avgMs: ownMs, requests: 1000, ok: 1000, failedOwn: 0, failedCall: 0, failedPublish: 0, refused: 0, ...over });
+  ({ nodeId, ownMs, avgMs: ownMs, waitMs: 0, requests: 1000, ok: 1000, failedOwn: 0, failedCall: 0, failedPublish: 0, refused: 0, ...over });
 function result({ errorRate = 0, ...over }: Partial<LoadResult> & { errorRate?: number } = {}): LoadResult {
   return {
     startedAt: 1, perTarget: [target()], perNode: [timing('b', 9), timing('a', 5)], perNodeComplete: true,

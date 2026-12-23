@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,11 +34,11 @@ class FakeRunner implements Runner {
 }
 const roots: string[] = [];
 afterEach(() => { for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true }); });
-function agent(refused = 0, fail = {}) {
+function agent(refused = 0, fail = {}, levelIdleMs?: number) {
   const runRoot = mkdtempSync(join(tmpdir(), 'sds-level-'));
   roots.push(runRoot);
   const runner = new FakeRunner(refused, fail);
-  const { app, runs } = buildServer({ runner, runRoot, statsSource: { list: async () => [], stats: async () => { throw new Error('unused'); } } as never });
+  const { app, runs } = buildServer({ runner, runRoot, levelIdleMs, statsSource: { list: async () => [], stats: async () => { throw new Error('unused'); } } as never });
   const post = (url: string, payload: object = {}) => app.inject({ method: 'POST', url, payload });
   const status = async (id: string) => (await app.inject({ method: 'GET', url: `/api/status/${id}` })).json();
   return { app, runs, runner, post, status };
@@ -114,5 +114,13 @@ describe('levels over HTTP', () => {
     await post('/api/levels/0/run', { build });
     expect(runs.get('lv_0')).not.toBe(first); // a new record, so an old verdict cannot show
     await runs.get('lv_0')!.levelTask;
+  });
+
+  it('removes a level that nobody follows any more, but not one that is watched', async () => {
+    const { post, runs, status } = agent(0, {}, 60);
+    await post('/api/levels/0/run', { build });
+    await runs.get('lv_0')!.levelTask;
+    for (let i = 0; i < 10; i++) { expect((await status('lv_0')).state).toBe('running'); await new Promise((r) => setTimeout(r, 15)); }
+    await vi.waitFor(() => expect(runs.get('lv_0')!.state).toBe('stopped'));
   });
 });
