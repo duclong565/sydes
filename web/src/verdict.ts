@@ -27,10 +27,10 @@ export function judge(result: LoadResult, graph: Graph, goal: number): Verdict {
     : behind.length > 0 ? 'average, but work piles up'
     : !result.queues ? 'average. Could not check the workers'
     : null;
-  return { avg, met: wrong === null, status: wrong ?? 'average, goal reached', ...blame(result, graph, behind.map((q) => q.nodeId)) };
+  return { avg, met: wrong === null, status: wrong ?? 'average, goal reached', ...blame(result, graph, behind.map((q) => q.nodeId), wrong === null) };
 }
 
-function blame(result: LoadResult, graph: Graph, behind: string[]): Pick<Verdict, 'title' | 'detail' | 'nodeId'> {
+function blame(result: LoadResult, graph: Graph, behind: string[], met: boolean): Pick<Verdict, 'title' | 'detail' | 'nodeId'> {
   const name = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
   const is = (id: string, type: string) => graph.nodes.some((n) => n.id === id && n.type === type);
 
@@ -56,11 +56,10 @@ function blame(result: LoadResult, graph: Graph, behind: string[]): Pick<Verdict
   if (!result.perNodeComplete) return { title: 'Not every service could be measured', detail: 'So no part can be called the slowest. Try again with less traffic.' };
   const [first, second] = [...result.perNode].sort((a, b) => b.ownMs - a.ownMs);
   if (first && first.ownMs >= 10 && (!second || first.ownMs >= 2 * second.ownMs)) {
-    return {
-      nodeId: first.nodeId,
-      title: `${name(first.nodeId)} is holding your system back`,
-      detail: `It keeps each request for ${num(first.ownMs)} ms${second ? `; ${name(second.nodeId)} takes ${num(second.ownMs)} ms` : ''}. Try a shorter time, or another service to share the work.`,
-    };
+    const times = `It keeps each request for ${num(first.ownMs)} ms${second ? `; ${name(second.nodeId)} takes ${second.ownMs < 1 ? 'under 1' : num(second.ownMs)} ms` : ''}.`;
+    return met
+      ? { nodeId: first.nodeId, title: `${name(first.nodeId)} takes the most time`, detail: `${times} That is fine for your goal. Raise the traffic or lower the goal to go further.` }
+      : { nodeId: first.nodeId, title: `${name(first.nodeId)} is holding your system back`, detail: `${times} Try a shorter time, or another service to share the work.` };
   }
   return { title: 'No single part stands out as slow', detail: 'Raise the traffic to find where it starts to pile up.' };
 }

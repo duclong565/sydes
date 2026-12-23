@@ -62,7 +62,9 @@ describe('what is in the way', () => {
     expect(say(r)).toMatchObject({ nodeId: 'w', title: 'Mailer cannot keep up' });
   });
   it('names a service only when it clearly stands out', () => {
-    expect(say(result({ perNode: [timing('b', 480), timing('a', 5)] }))).toMatchObject({ nodeId: 'b', title: 'Payment is holding your system back' });
+    const slow = result({ perNode: [timing('b', 480), timing('a', 5)] });
+    expect(say(slow, 10)).toMatchObject({ nodeId: 'b', title: 'Payment is holding your system back' });
+    expect(say(slow, 100)).toMatchObject({ nodeId: 'b', met: true, title: 'Payment takes the most time' });
     expect(say(result({ perNode: [timing('b', 20), timing('a', 11)] })).nodeId).toBeUndefined();
     expect(say(result({ perNode: [timing('b', 9)] })).nodeId).toBeUndefined();
   });

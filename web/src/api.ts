@@ -1,16 +1,10 @@
 import type { Graph, LoadTarget } from './design.js';
 import type { Reading } from './live.js';
 
-export interface GraphLike {
-  experimentId: string;
-  nodes: unknown[];
-  edges: unknown[];
-}
-
 export interface ExampleEntry {
   id: string;
   label: string;
-  graph: GraphLike;
+  graph: Graph;
 }
 
 export interface ServiceRow {
@@ -91,9 +85,9 @@ async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   examples: () => jsonFetch<ExampleEntry[]>('/api/examples'),
-  compile: (graph: GraphLike) =>
+  compile: (graph: Graph) =>
     jsonFetch<CompileResult>('/api/compile', { method: 'POST', body: JSON.stringify({ graph }) }),
-  run: (graph: GraphLike) =>
+  run: (graph: Graph) =>
     jsonFetch<RunResult>('/api/run', { method: 'POST', body: JSON.stringify({ graph }) }),
   runs: () => jsonFetch<ActiveRun[]>('/api/runs'),
   status: (runId: string) => jsonFetch<RunStatus>(`/api/status/${runId}`),
