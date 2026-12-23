@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BoardScene } from './board/board.js';
-import { GEN, KIND_NAME, cables, targets, toGraph } from './design.js';
+import { GEN, KIND_NAME, cables, canConnect, fits, smallest, targets, toGraph } from './design.js';
 import { hasDrifted } from './drift.js';
 import { useLive } from './live-store.js';
 import { facts as factsOf, flow } from './live.js';
@@ -10,23 +10,26 @@ import { Dock } from './ui/Dock.js';
 import { LogDrawer } from './ui/LogDrawer.js';
 import { Panel } from './ui/Panel.js';
 import { Shelf } from './ui/Shelf.js';
-import { Stage, type StageHandle } from './ui/Stage.js';
+import { Stage, type BoardActions, type StageHandle } from './ui/Stage.js';
 import { TopBar } from './ui/TopBar.js';
+import { useClock, useKeys } from './hooks.js';
 import { useCompile } from './use-compile.js';
 import { useRun, type Measured } from './use-run.js';
 import { judge } from './verdict.js';
 
-/** The time, renewed every second while something on screen counts. */
-function useClock(on: boolean): number {
-  const [time, setTime] = useState(Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setTime(Date.now());
-    const timer = setInterval(() => setTime(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [on]);
-  return time;
-}
+const s = () => useDesign.getState();
+const actions: BoardActions = {
+  select: (id) => s().select(id),
+  move: (id, x, z) => s().move(id, x, z),
+  add: (kind, x, z) => { if (kind !== 'gen') s().add(kind, { x, z }); },
+  connect: (from, to) => s().connect(from, to),
+  remove: (id) => s().remove(id),
+  resize: (w, h) => s().resize(w, h),
+  free: (id, kind, x, z) => fits(s().design, id ?? '', x, z, kind),
+  may: (from, to) => canConnect(s().design, from, to),
+  smallest: () => smallest(s().design),
+};
+const drop = (id: string) => { if (cables(s().design).some((c) => c.id === id)) s().cut(id); else s().remove(id); };
 
 export function App() {
   const { design, selected, unreadable } = useDesign();
@@ -82,26 +85,7 @@ export function App() {
   }, [last, drifted, design.goal]);
   useEffect(() => { if (load) seen.current ??= 0; }, [load]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && e.target.matches('input:not([type=range]), select, textarea');
-      if (typing || document.querySelector('dialog[open]')) return;
-      const s = useDesign.getState();
-      if (e.metaKey || e.ctrlKey) {
-        if (e.key.toLowerCase() !== 'z') return;
-        e.preventDefault();
-        if (e.shiftKey) s.redo(); else s.undo();
-      } else if (e.key === 'Escape') s.select(null);
-      else if ((e.key === 'Delete' || e.key === 'Backspace') && s.selected) {
-        e.preventDefault();
-        if (cables(s.design).some((c) => c.id === s.selected)) s.cut(s.selected); else s.remove(s.selected);
-      } else if (e.key === '0') stage.current?.view('fit');
-      else if (e.key === '+' || e.key === '=') stage.current?.view('in');
-      else if (e.key === '-') stage.current?.view('out');
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  useKeys(stage, selected, { select: s().select, drop, undo: s().undo, redo: s().redo });
 
   const hint = unreadable && design.nodes.length === 0 ? 'Your last drawing could not be read, so this is a new board.'
     : design.nodes.length === 0 ? 'Drag a part onto the board, then pull a cable from its white plug.'
@@ -115,7 +99,7 @@ export function App() {
       <Shelf take={(kind, e) => stage.current?.take(kind, e)} />
       <div className="middle">
         {run.error && <div className="alert" role="alert"><span>{run.error}</span><button className="btn small" onClick={run.dismiss}>Dismiss</button></div>}
-        <Stage ref={stage} scene={scene} hint={hint} logOpen={log !== null} onLog={() => setLog(log === null ? '' : null)} />
+        <Stage ref={stage} actions={actions} scene={scene} hint={hint} logOpen={log !== null} onLog={() => setLog(log === null ? '' : null)} />
         {log !== null && <LogDrawer run={run} part={log} onPart={setLog} onClose={() => setLog(null)} />}
       </div>
       <Panel run={run} live={live} now={now} facts={facts} last={last} time={time} openLog={setLog} />

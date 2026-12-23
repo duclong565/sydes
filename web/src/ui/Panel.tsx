@@ -9,6 +9,7 @@ import { useLive } from '../live-store.js';
 import { sameSettings } from '../scene.js';
 import { useDesign } from '../store.js';
 import type { Measured, Run } from '../use-run.js';
+import { Connections } from './Connections.js';
 import { NumberField } from './NumberField.js';
 import { Numbers } from './Numbers.js';
 
@@ -116,33 +117,8 @@ function BodySize({ node, disabled }: { node: GraphNode; disabled: boolean }) {
   );
 }
 
-function Connections({ id }: { id: string }) {
-  const { design, connect, select } = useDesign();
-  const all = cables(design);
-  const [chosen, setChosen] = useState('');
-  const options = design.nodes.filter((n) => n.id !== id && canConnect(design, id, n.id) === true);
-  const to = options.some((n) => n.id === chosen) ? chosen : options[0]?.id ?? '';
-  const list = (title: string, found: Cable[], end: 'from' | 'to') => found.length > 0 && (
-    <p>{title} {found.map((c, i) => <span key={c.id}>{i > 0 && ', '}<button className="link" title="Select this cable" onClick={() => select(c.id)}>{labelOf(design, c[end])}</button></span>)}</p>
-  );
-  return (
-    <>
-      {list('Receives from', all.filter((c) => c.to === id), 'from')}
-      {list('Sends to', all.filter((c) => c.from === id), 'to')}
-      {options.length > 0 && (
-        <div className="row">
-          <select aria-label="Connect to" value={to} onChange={(e) => setChosen(e.target.value)}>
-            {options.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
-          </select>
-          <button className="btn" onClick={() => connect(id, to)}>Connect</button>
-        </div>
-      )}
-    </>
-  );
-}
-
 function GeneratorBox({ last, busy }: { last: Measured | null; busy: boolean }) {
-  const { design } = useDesign();
+  const { design, connect, select } = useDesign();
   const fed = design.nodes.filter((n) => n.config?.loadRate !== undefined);
   const total = last?.result.total;
   return (
@@ -153,7 +129,7 @@ function GeneratorBox({ last, busy }: { last: Measured | null; busy: boolean }) 
         : <p className="note">How many requests were answered shows here after the first run.</p>}
       <p>{ABOUT.gen}</p>
       {fed.map((n) => <Rate key={n.id} node={n} disabled={busy} label={`To ${n.label}, requests per second`} />)}
-      <Connections id={GEN} />
+      <Connections id={GEN} design={design} may={(from, to) => canConnect(design, from, to)} connect={connect} select={select} />
     </>
   );
 }
@@ -170,7 +146,7 @@ function balance(d: Design, id: string): string {
 }
 
 function PartBox({ node, run, live, now, facts, time, openLog }: Props & { node: GraphNode }) {
-  const { design, rename, config, remove } = useDesign();
+  const { design, rename, config, remove, connect, select } = useDesign();
   const { history, marks } = useLive();
   const { id, type } = node;
   const c = node.config ?? {};
@@ -199,7 +175,7 @@ function PartBox({ node, run, live, now, facts, time, openLog }: Props & { node:
         ? <Numbers facts={f} reading={now[id]?.reading} history={history[id] ?? []} marks={marks} now={time} kind={type} old={!sameSettings(run.runGraph!, node)} onLog={() => openLog(id)} />
         : <p className="note">{live && run.state === 'running' ? 'This part is not running yet. Restart to include it.' : run.state === 'starting' ? 'Starting. Live numbers appear when every container is ready.' : 'Start the system to see live numbers for this part.'}</p>}
       <p>{ABOUT[type]}</p>
-      <Connections id={id} />
+      <Connections id={id} design={design} may={(from, to) => canConnect(design, from, to)} connect={connect} select={select} />
       <button className="btn" onClick={() => remove(id)}>Remove part</button>
     </>
   );

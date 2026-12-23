@@ -27,6 +27,7 @@ export function TopBar({ run }: { run: Run }) {
         {examples.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
       </select>
       <button className="btn" onClick={() => open(emptyDesign())}>New board</button>
+      <button className="btn" onClick={() => { location.hash = 'levels'; }}>Levels</button>
       <div className="group">
         <button className="btn square" aria-label="Undo" title="Undo" disabled={past.length === 0} onClick={undo}><Icon d="M9 6 4 11l5 5M4 11h10a6 6 0 0 1 0 12" /></button>
         <button className="btn square" aria-label="Redo" title="Redo" disabled={future.length === 0} onClick={redo}><Icon d="m15 6 5 5-5 5M20 11H10a6 6 0 0 0 0 12" /></button>

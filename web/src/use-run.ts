@@ -3,16 +3,19 @@ import { api, type ActiveLoad, type LoadResult, type Problem, type RunState, typ
 import { fromGraph, toGraph, type Graph, type LoadTarget } from './design.js';
 import { useLive } from './live-store.js';
 import { useDesign } from './store.js';
+import { useLiveFeed } from './use-live-feed.js';
 
 /** A result together with the system it was measured on, which may no longer be the one on the board. */
 export interface Measured { result: LoadResult; graph: Graph }
 
-const errorText = (errors: Problem[] = []): string => errors.map((e) => e.message).join('; ') || 'unknown reason';
-const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+export const errorText = (errors: Problem[] = []): string => errors.map((e) => e.message).join('; ') || 'unknown reason';
+export const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Runs that belong to a level. No drawing can get such a name. */
+export const isLevelRun = (id: string): boolean => id.startsWith('lv_');
 const UNREACHABLE = 'Cannot reach the agent. Your drawing is kept.';
 const drawing = (): Graph => toGraph(useDesign.getState().design);
 
-async function stopRun(id: string): Promise<void> {
+export async function stopRun(id: string): Promise<void> {
   const r = await api.stop(id);
   if (r.error === 'unknown runId') throw new Error(`The agent restarted and no longer tracks this system. Start "${id}" again, then stop it to remove its containers.`);
   if (r.state !== 'stopped') throw new Error(`Could not stop ${id}: ${r.error ?? 'unknown reason'}`);
@@ -31,8 +34,6 @@ export function useRun() {
   const seq = useRef(0);
   const touched = useRef(false); // started something here, so an older run is no longer of interest
   const sending = useRef(false);
-  const targets = useRef<LoadTarget[]>([]);
-  targets.current = load?.targets ?? [];
 
   const remember = useCallback((result: LoadResult, graph: Graph) => setResults((old) =>
     old.last && result.startedAt <= old.last.result.startedAt ? old : { last: { result, graph }, previous: old.last }), []);
@@ -45,8 +46,9 @@ export function useRun() {
 
   // After a refresh, pick up the run the agent still has.
   useEffect(() => {
-    api.runs().then((found) => {
-      if (!Array.isArray(found) || touched.current) return;
+    api.runs().then((all) => {
+      if (!Array.isArray(all) || touched.current) return;
+      const found = all.filter((r) => !isLevelRun(r.runId));
       const { design, open } = useDesign.getState();
       const mine = found.find((r) => r.runId === toGraph(design).experimentId) ?? found[0];
       if (!mine) return;
@@ -90,27 +92,7 @@ export function useRun() {
     return () => { active = false; clearTimeout(timer); };
   }, [run, follow]);
 
-  // Live numbers, for as long as the system runs.
-  const up = state === 'running';
-  useEffect(() => {
-    if (!run || !up) return;
-    let active = true;
-    let socket: WebSocket;
-    let timer: ReturnType<typeof setTimeout>;
-    const open = () => {
-      socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/metrics/${run.id}`);
-      socket.onmessage = (ev) => {
-        try { useLive.getState().push(run.graph, JSON.parse(ev.data), targets.current, Date.now()); } catch { /* a broken frame: wait for the next */ }
-      };
-      socket.onclose = () => { if (active) timer = setTimeout(open, 1000); };
-    };
-    open();
-    return () => { active = false; clearTimeout(timer); socket.close(); };
-  }, [run, up]);
-  useEffect(() => {
-    const timer = setInterval(() => useLive.getState().tick(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
+  useLiveFeed(run, state === 'running', load?.targets);
 
   async function start(): Promise<void> {
     touched.current = true;

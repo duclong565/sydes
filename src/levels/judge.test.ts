@@ -24,6 +24,9 @@ describe('judge', () => {
   it('names the slowest part when nothing was turned away', () => {
     expect(judge(level, load({ avg: 150, perNode: [timing('a'), timing('b', { ownMs: 140 })] })).jam).toMatchObject({ nodeId: 'b', refusedPerSec: 0, ownMs: 140 });
   });
+  it('names the slowest part, not one that turned a single request away', () => {
+    expect(judge(level, load({ avg: 150, failed: 0.001, perNode: [timing('a', { refused: 1 }), timing('b', { ownMs: 140 })] })).jam).toMatchObject({ nodeId: 'b' });
+  });
   it('fails when nothing was answered', () => { expect(judge(level, load({ failed: 1, avg: null })).result).toBe('failed'); });
   it('does not count a run that was bad only for a moment', () => {
     const stalled = [second(0), second(0), second(0.9), second(0.6, 900), second(null, null), ...Array(5).fill(second(0))];

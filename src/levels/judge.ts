@@ -19,7 +19,8 @@ export function judge(level: Pick<Level, 'goalMs' | 'traffic'>, load: LoadResult
   if (seconds.filter((s) => bad(s.failed!, s.avgMs)).length * 2 < Math.max(1, seconds.length)) return { result: 'unclear', ...numbers };
 
   const { durationSec } = level.traffic;
-  const most = [...load.perNode].sort((a, b) => b.refused - a.refused || b.ownMs - a.ownMs)[0];
+  const full = numbers.refused > MAX_REFUSED;
+  const most = [...load.perNode].sort((a, b) => (full ? b.refused - a.refused : 0) || b.ownMs - a.ownMs)[0];
   return {
     result: 'failed', ...numbers,
     ...(most && load.perNodeComplete ? { jam: { nodeId: most.nodeId, perSec: (most.requests + most.refused) / durationSec, refusedPerSec: most.refused / durationSec, ownMs: most.ownMs } } : {}),

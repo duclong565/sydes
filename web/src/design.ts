@@ -127,6 +127,19 @@ export const smallest = (d: Pick<Design, 'nodes' | 'places'>): { w: number; h: n
   return { w: Math.max(BOARD.minW, ...at.map((p) => p.x + p.w)), h: Math.max(BOARD.minH, ...at.map((p) => p.z + p.d)) };
 };
 
+/* The changes below give back the same drawing when nothing changes. */
+export const moved = (d: Design, id: string, x: number, z: number): Design =>
+  kindOf(d, id) && fits(d, id, x, z) ? { ...d, places: { ...d.places, [id]: { x, z } } } : d;
+export function without(d: Design, id: string): Design {
+  const { [id]: _gone, ...places } = d.places;
+  return { ...d, nodes: d.nodes.filter((n) => n.id !== id), edges: d.edges.filter((e) => e.source !== id && e.target !== id), places };
+}
+export function resized(d: Design, w: number, h: number): Design {
+  const least = smallest(d);
+  const board = { w: Math.max(least.w, Math.min(BOARD.maxW, Math.round(w))), h: Math.max(least.h, Math.min(BOARD.maxH, Math.round(h))) };
+  return board.w === d.board.w && board.h === d.board.h ? d : { ...d, board };
+}
+
 /** One column per step of the data flow, parts of the same step below each other. */
 export function layout(nodes: GraphNode[], edges: GraphEdge[]): Pick<Design, 'places' | 'board'> {
   const flow = cables({ nodes, edges });

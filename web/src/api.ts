@@ -22,6 +22,7 @@ export interface RunStatus extends LoadStatus {
   state: RunState;
   services: ServiceRow[];
   error?: string;
+  outcome?: Outcome; // a level run that is over
 }
 export interface ActiveRun extends LoadStatus {
   runId: string;
@@ -66,6 +67,19 @@ export interface Problem { nodeId?: string; message: string }
 export type CompileResult = { ok: true; output: { compose: string } } | { ok: false; errors: Problem[] };
 export type RunResult = { runId: string; state: string } | { ok: false; errors: Problem[] };
 
+/* ---------- levels ---------- */
+export interface Brick { key: string; type: 'service' | 'lb'; name: string; latencyMs?: number; concurrency?: number; cost?: number; count: number }
+/** Only which bricks and which cables: the agent takes every setting from its own level. */
+export interface Build { parts: { id: string; brick: string }[]; cables: { from: string; to: string }[] }
+export interface Level {
+  id: number; chapter: string; title: string; story: string;
+  traffic: { rate: number; durationSec: number };
+  goalMs: number; maxParts?: number; budget?: number;
+  start?: Build; bricks: Brick[]; hints: string[];
+}
+export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number }
+export interface Outcome { result: 'passed' | 'failed' | 'unclear'; avgMs: number | null; refused: number | null; jam?: Jam; problem?: string }
+
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -98,6 +112,11 @@ export const api = {
   logs: (runId: string) => jsonFetch<{ runId: string; entries: LogEntry[] }>(`/api/logs/${runId}`),
   load: (runId: string, durationSec: number, targets: LoadTarget[]) =>
     jsonFetch<LoadReply>(`/api/load/${runId}`, { method: 'POST', body: JSON.stringify({ durationSec, targets }) }),
+  levels: () => jsonFetch<Level[]>('/api/levels'),
+  checkLevel: (id: number, build: Build) =>
+    jsonFetch<{ ok: true } | { ok: false; errors: Problem[] }>(`/api/levels/${id}/check`, { method: 'POST', body: JSON.stringify({ build }) }),
+  runLevel: (id: number, build: Build) =>
+    jsonFetch<RunResult>(`/api/levels/${id}/run`, { method: 'POST', body: JSON.stringify({ build }) }),
   stopLoad: (runId: string) =>
     jsonFetch<{ stopped?: true; error?: string }>(`/api/load/${runId}/stop`, { method: 'POST', body: '{}' }),
 };

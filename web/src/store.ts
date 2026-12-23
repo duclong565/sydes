@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
-  BOARD, GEN, KIND_NAME, connect, cut, emptyDesign, fits, freeSpot, kindOf, readSaved, setConfig, smallest,
+  BOARD, GEN, KIND_NAME, connect, cut, emptyDesign, freeSpot, moved, readSaved, resized, setConfig, without,
   type Design, type Graph, type NodeConfig, type NodeType, type Place,
 } from './design.js';
 import { slugify } from './slug.js';
@@ -109,22 +109,15 @@ export const useDesign = create<DesignState>()(persist((set, get) => {
     },
     remove: (id) => {
       if (id === GEN) return;
-      edit((d) => {
-        const { [id]: _gone, ...places } = d.places;
-        return { ...d, nodes: d.nodes.filter((n) => n.id !== id), edges: d.edges.filter((e) => e.source !== id && e.target !== id), places };
-      });
+      edit((d) => without(d, id));
       set({ selected: null });
     },
-    move: (id, x, z) => edit((d) => (kindOf(d, id) && fits(d, id, x, z) ? { ...d, places: { ...d.places, [id]: { x, z } } } : d)),
+    move: (id, x, z) => edit((d) => moved(d, id, x, z)),
     rename: (id, label) => edit((d) => ({ ...d, nodes: d.nodes.map((n) => (n.id === id ? { ...n, label } : n)) }), `name ${id}`),
     config: (id, patch) => edit((d) => setConfig(d, id, patch), `${Object.keys(patch).join()} ${id}`),
     connect: (from, to) => edit((d) => connect(d, from, to)),
     cut: (cableId) => { edit((d) => cut(d, cableId)); set({ selected: null }); },
-    resize: (w, h) => edit((d) => {
-      const least = smallest(d);
-      const board = { w: Math.max(least.w, Math.min(BOARD.maxW, Math.round(w))), h: Math.max(least.h, Math.min(BOARD.maxH, Math.round(h))) };
-      return board.w === d.board.w && board.h === d.board.h ? d : { ...d, board };
-    }, 'board'),
+    resize: (w, h) => edit((d) => resized(d, w, h), 'board'),
   };
 }, {
   name: 'sydes-graph',
