@@ -1,6 +1,6 @@
 # Màn chơi: thiết kế
 
-Ngày: 2026-12-23 · Trạng thái: chờ giám đốc duyệt
+Ngày: 2026-12-23 · Trạng thái: đã duyệt, làm level 0–4 trước
 
 Mockup bấm chơi được: `docs/_local/levels-mockup.html` (chỉ có trên máy). Khi mockup và tài liệu này khác nhau, theo tài liệu này.
 
