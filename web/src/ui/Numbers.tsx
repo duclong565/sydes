@@ -57,7 +57,7 @@ export function Numbers({ facts, reading, history, marks, now, kind, old, onLog 
   return (
     <section className="numbers" aria-label="Live numbers">
       <p>{facts.title}</p>
-      {facts.value === null ? <p className="hero quiet">No live data</p> : <p className="hero">{num(facts.value)}{facts.unit && <small>{facts.unit}</small>}</p>}
+      {facts.value === null ? <p className="hero quiet">{facts.short}</p> : <p className="hero">{num(facts.value)}{facts.unit && <small>{facts.unit}</small>}</p>}
       <Chart facts={facts} history={history} marks={marks} now={now} kind={kind} />
       {facts.note && <p><strong>{facts.note}</strong></p>}
       {facts.rows.map(([name, value]) => <div className="row" key={name}><span>{name}</span><b>{value}</b></div>)}

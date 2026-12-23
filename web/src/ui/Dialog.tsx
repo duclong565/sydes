@@ -8,8 +8,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
     if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onClose={onClose} onCancel={onClose}>
-      <header><h2>{title}</h2><button className="btn small" onClick={onClose}>Close</button></header>
+    <dialog ref={ref} aria-label={title} onClose={onClose}>
+      <header><h2>{title}</h2><button className="btn small" onClick={() => { if (ref.current?.close) ref.current.close(); else onClose(); }}>Close</button></header>
       {children}
     </dialog>
   );

@@ -92,7 +92,7 @@ const edges = (g: T.BufferGeometry) => once(`edges ${g.uuid}`, () => new LineSeg
 
 /** The materials of one part, so a part can fade on its own. */
 export class Kit {
-  private readonly mats = new Map<string, T.MeshBasicMaterial>();
+  readonly mats = new Map<string, T.MeshBasicMaterial>();
   readonly line = new LineMaterial({ color: INK, linewidth: 2.1, transparent: true });
   readonly back = new T.MeshBasicMaterial({ color: INK, side: T.BackSide, transparent: true });
   private opacity = 1;
@@ -181,6 +181,7 @@ export function model(kit: Kit, kind: PartKind, lanes = 1): Model {
   }
   if (kind !== 'gen') {
     const mat = new T.MeshBasicMaterial({ color: '#ffffff' });
+    kit.mats.set('lamp', mat); // its own, since it changes colour; freed with the rest
     const mesh = new T.Mesh(once('lamp', () => new T.SphereGeometry(0.1, 16, 12)), mat);
     mesh.add(new T.Mesh(once('lamp ring', () => new T.SphereGeometry(0.135, 16, 12)), kit.back));
     mesh.position.set(BRICK[kind].w / 2 - 0.22, 0.22, BRICK[kind].d / 2 + 0.02);

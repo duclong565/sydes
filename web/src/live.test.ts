@@ -83,11 +83,17 @@ describe('facts', () => {
 });
 
 describe('flow', () => {
-  it('uses what each sender did, and the running load for the generator', () => {
+  it('uses what was measured, also for the generator', () => {
     expect(flow(graph, now, [{ nodeId: 'l', rate: 100 }])).toEqual({
-      rate: { [`${GEN} l`]: 100, 'l a': 70, 'l b': 5, 'a k': 40, 'k w': 25, 'k v': 0, 'w d': 20 },
+      rate: { [`${GEN} l`]: 75, 'l a': 70, 'l b': 5, 'a k': 40, 'k w': 25, 'k v': 0, 'w d': 20 },
       inside: { a: 40, b: 10, k: 30 },
     });
+  });
+  it('never draws the requested rate of the generator as if it was measured', () => {
+    expect(flow(graph, {}, [{ nodeId: 'l', rate: 100 }]).rate).toEqual({});
+    expect(flow(graph, now, [{ nodeId: 'k', rate: 100 }]).rate).not.toHaveProperty(`${GEN} k`);
+    const alone = { ...graph, edges: graph.edges.filter((e) => e.target !== 'a') };
+    expect(flow(alone, now, [{ nodeId: 'a', rate: 1000 }]).rate[`${GEN} a`]).toBe(70);
   });
   it('leaves out what is unknown', () => {
     expect(flow(graph, {}, [])).toEqual({ rate: {}, inside: {} });

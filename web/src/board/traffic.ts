@@ -51,7 +51,7 @@ export class Traffic {
 
   step(dt: number, flow: Flow | null, roads: Map<string, Road>, stops: Map<string, Stop>, calm: boolean): void {
     if (flow) this.per = cubesPer(flow, this.per);
-    this.enter(dt, flow, roads);
+    this.enter(dt, calm ? null : flow, roads); // reduced motion: the piles tell the story
     this.move(dt, roads, stops);
     this.pile(dt, flow, roads, stops, calm);
     this.scatter(dt);

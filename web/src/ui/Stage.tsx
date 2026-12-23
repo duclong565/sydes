@@ -59,7 +59,7 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ scene, hint
   const view = (what: 'fit' | 'in' | 'out' | 'full') => board.current?.view(what);
   const moving = scene.flow !== null && Object.values(scene.flow.rate).some((r) => r > 0);
   const cut = moving && Object.values(scene.flow!.inside).some((n) => n / perCube > PILE);
-  const speed = `Shown at 1/${SLOW} speed. ${perCube === 1 ? 'Each cube is 1 request.' : `Each cube is ${perCube.toLocaleString('en-US')} requests.`}${cut ? ' Tall piles are cut short.' : ''}`;
+  const speed = `${calm() ? '' : `Shown at 1/${SLOW} speed. `}${perCube === 1 ? 'Each cube is 1 request.' : `Each cube is ${perCube.toLocaleString('en-US')} requests.`}${cut ? ' Tall piles are cut short.' : ''}`;
   return (
     <main className="stage">
       <div className="board" ref={host} />

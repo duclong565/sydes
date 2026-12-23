@@ -7,7 +7,7 @@ interface Props {
   max: number;
   whole?: boolean;
   step?: number;
-  slider?: { max: number; step: number }; // the handy range; the box takes anything from min to max
+  slider?: { min?: number; max: number; step: number }; // the handy range; the box takes anything from min to max
   unit?: string;
   disabled?: boolean;
   onChange(value: number): void;
@@ -39,7 +39,7 @@ export function NumberField({ label, value, min, max, whole = true, step = 1, sl
           aria-describedby={wrong ? `${id}-why` : undefined} onChange={(e) => type(e.target.value)} onBlur={() => { if (wrong) setText(stored); }} />
         {unit && <span>{unit}</span>}
       </span>
-      {slider && <input type="range" aria-label={`${label}, slider`} min={min} max={slider.max} step={slider.step} value={value ?? min} disabled={disabled} onChange={(e) => onChange(Math.max(min, Number(e.target.value)))} />}
+      {slider && <input type="range" aria-label={`${label}, slider`} min={slider.min ?? min} max={slider.max} step={slider.step} value={value ?? min} disabled={disabled} onChange={(e) => onChange(Math.max(min, Number(e.target.value)))} />}
       {wrong && <p id={`${id}-why`} className="wrong">{wrong}</p>}
     </div>
   );

@@ -16,14 +16,14 @@ export function judge(result: LoadResult, graph: Graph, goal: number): Verdict {
   const requests = result.perTarget.reduce((s, t) => s + t.requests, 0);
   const avg = requests > 0 ? result.perTarget.reduce((s, t) => s + t.latencyAvgMs * t.requests, 0) / requests : null;
   const failed = result.total.errorRate;
-  const unsent = result.perTarget.filter((t) => t.saturated).reduce((s, t) => s + t.droppedRps, 0);
+  const missed = result.perTarget.filter((t) => t.saturated).reduce((s, t) => s + Math.max(0, t.targetRps - t.achievedRps), 0);
   const behind = result.queues?.filter((q) => q.behind) ?? [];
 
   const wrong =
     avg === null ? 'No request finished'
     : failed > 0.01 ? `average, ${num(failed * 100)}% failed`
     : avg > goal ? `average, ${num(Math.max(1, avg - goal))} ms over goal`
-    : result.perTarget.some((t) => t.saturated) ? `average, but ${num(unsent)} requests/s were never sent`
+    : result.perTarget.some((t) => t.saturated) ? `average, but ${num(missed)} requests/s were not completed`
     : behind.length > 0 ? 'average, but work piles up'
     : !result.queues ? 'average. Could not check the workers'
     : null;

@@ -38,9 +38,9 @@ export function Panel(props: Props) {
   const node = design.nodes.find((n) => n.id === selected);
   return (
     <aside className="side" aria-label="Settings">
-      {cable ? <CableBox key={cable.id} cable={cable} />
+      {cable ? <CableBox key={cable.id} cable={cable} busy={props.run.load !== null} />
         : node ? <PartBox key={node.id} node={node} {...props} />
-        : selected === GEN ? <GeneratorBox last={props.last} />
+        : selected === GEN ? <GeneratorBox last={props.last} busy={props.run.load !== null} />
         : <Overview {...props} />}
     </aside>
   );
@@ -71,7 +71,8 @@ function Overview({ run, live, facts }: Props) {
       {live && run.state === 'running'
         ? run.runGraph!.nodes.map((n) => {
             const f = facts(n.id);
-            return <div className="row" key={n.id}><button className="link" onClick={() => select(n.id)}>{labelOf(design, n.id)}</button><b>{f?.note ?? f?.short ?? 'Removed'}</b></div>;
+            if (!design.nodes.some((m) => m.id === n.id)) return <div className="row" key={n.id}><span>{n.label}</span><b>Removed</b></div>;
+            return <div className="row" key={n.id}><button className="link" onClick={() => select(n.id)}>{labelOf(design, n.id)}</button><b>{f?.note ?? f?.short ?? 'Not running yet'}</b></div>;
           })
         : <p className="note">{run.state === 'starting' ? 'Starting. Numbers appear when every container is ready.' : 'Start the system to see live numbers for every part.'}</p>}
       <h2>Board</h2>
@@ -83,7 +84,7 @@ function Overview({ run, live, facts }: Props) {
   );
 }
 
-function CableBox({ cable }: { cable: Cable }) {
+function CableBox({ cable, busy }: { cable: Cable; busy: boolean }) {
   const { design, cut } = useDesign();
   const fed = cable.from === GEN ? design.nodes.find((n) => n.id === cable.to) : undefined;
   return (
@@ -91,8 +92,8 @@ function CableBox({ cable }: { cable: Cable }) {
       <h2>{CABLE[cable.kind]}</h2>
       <p>From {labelOf(design, cable.from)} to {labelOf(design, cable.to)}</p>
       {cable.dead && <p><strong>This cable does nothing: services do not write to databases.</strong></p>}
-      {fed && <Rate node={fed} />}
-      {fed && <BodySize node={fed} />}
+      {fed && <Rate node={fed} disabled={busy} />}
+      {fed && <BodySize node={fed} disabled={busy} />}
       <button className="btn" onClick={() => cut(cable.id)}>Remove cable</button>
     </>
   );
@@ -101,14 +102,14 @@ function CableBox({ cable }: { cable: Cable }) {
 /** Requests per second into one part; the same number as `loadRate` in the graph. */
 export function Rate({ node, label = 'Requests/s', disabled }: { node: GraphNode; label?: string; disabled?: boolean }) {
   const config = useDesign((s) => s.config);
-  return <NumberField label={label} value={node.config?.loadRate} min={1} max={100_000} slider={{ max: 1000, step: 10 }} disabled={disabled} onChange={(loadRate) => config(node.id, { loadRate })} />;
+  return <NumberField label={label} value={node.config?.loadRate} min={1} max={100_000} slider={{ min: 0, max: 1000, step: 10 }} disabled={disabled} onChange={(loadRate) => config(node.id, { loadRate })} />;
 }
-function BodySize({ node }: { node: GraphNode }) {
+function BodySize({ node, disabled }: { node: GraphNode; disabled: boolean }) {
   const config = useDesign((s) => s.config);
   return (
     <details>
       <summary>More</summary>
-      <NumberField label="Size of each request" unit="KB" value={node.config?.loadBodyKb} min={1} max={1024}
+      <NumberField label="Size of each request" unit="KB" value={node.config?.loadBodyKb} min={1} max={1024} disabled={disabled}
         onChange={(loadBodyKb) => config(node.id, { loadBodyKb })} onClear={() => config(node.id, { loadBodyKb: undefined })} />
       <p className="note">Leave empty for tiny requests. Size only matters to a service with extra time per KB.</p>
     </details>
@@ -140,7 +141,7 @@ function Connections({ id }: { id: string }) {
   );
 }
 
-function GeneratorBox({ last }: { last: Measured | null }) {
+function GeneratorBox({ last, busy }: { last: Measured | null; busy: boolean }) {
   const { design } = useDesign();
   const fed = design.nodes.filter((n) => n.config?.loadRate !== undefined);
   const total = last?.result.total;
@@ -151,7 +152,7 @@ function GeneratorBox({ last }: { last: Measured | null }) {
         ? <section className="numbers"><p>Last run</p><p className="hero">{num(total.achievedRps * (1 - total.errorRate))}<small> of {num(total.targetRps)} requests/s answered</small></p></section>
         : <p className="note">How many requests were answered shows here after the first run.</p>}
       <p>{ABOUT.gen}</p>
-      {fed.map((n) => <Rate key={n.id} node={n} label={`To ${n.label}, requests per second`} />)}
+      {fed.map((n) => <Rate key={n.id} node={n} disabled={busy} label={`To ${n.label}, requests per second`} />)}
       <Connections id={GEN} />
     </>
   );

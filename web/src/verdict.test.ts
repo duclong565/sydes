@@ -32,7 +32,7 @@ describe('goal', () => {
   it.each<[string, LoadResult, number, RegExp]>([
     ['too slow', result(), 49, /1 ms over goal/],
     ['over 1% failed', result({ errorRate: 0.02 }), 100, /2% failed/],
-    ['a full target', result({ perTarget: [target({ saturated: true, droppedRps: 40 })] }), 100, /40 requests\/s were never sent/],
+    ['a full target', result({ perTarget: [target({ saturated: true, achievedRps: 60 })] }), 100, /40 requests\/s were not completed/],
     ['a worker behind', result({ queues: [{ nodeId: 'k', published: 1000, grew: 300, behind: true }] }), 100, /work piles up/],
     ['workers not checked', result({ queues: undefined }), 100, /Could not check the workers/],
     ['nothing finished', result({ perTarget: [target({ requests: 0 })] }), 100, /No request finished/],

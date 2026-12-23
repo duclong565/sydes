@@ -355,6 +355,7 @@ export class Board {
     this.scene.remove(c.group);
     c.fill.geometry.dispose();
     c.back.geometry.dispose();
+    ((c.tip.children[0] as T.Mesh).material as T.Material).dispose(); // the outline is shared
     if (this.cables.get(c.cable.id) === c) this.cables.delete(c.cable.id);
   }
 
@@ -479,7 +480,8 @@ export class Board {
         if (to) setTimeout(() => { to.squash.velocity -= 3; this.wake(); }, 380);
       } else {
         this.on.say(answer, true);
-        this.parts.get(h.over)!.shake = 0.45;
+        const over = this.parts.get(h.over);
+        if (over) over.shake = 0.45;
       }
       return;
     }

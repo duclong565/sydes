@@ -62,6 +62,10 @@ const readers = (g: Graph, kafka: string) => g.edges.filter((e) => e.target === 
 /** What a load balancer passes to one service: known only when nothing else calls that service. */
 const share = (g: Graph, lb: string, to: string, now: Now, load: LoadTarget[]): number | undefined =>
   load.some((t) => t.nodeId === to) || g.edges.some((e) => e.target === to && e.source !== lb) ? undefined : now[to]?.rates.arriving;
+/** What the generator really gets into its target. The requested rate only says which cables carry load. */
+const fromGenerator = (g: Graph, to: string, now: Now, load: LoadTarget[]): number | undefined =>
+  typeOf(g, to) === 'lb' ? sum(g.edges.filter((e) => e.source === to).map((e) => share(g, to, e.target, now, load)))
+    : g.edges.some((e) => e.target === to) ? undefined : now[to]?.rates.arriving;
 const sum = (xs: (number | undefined)[]): number | undefined =>
   xs.reduce<number | undefined>((a, x) => (a === undefined || x === undefined ? undefined : a + x), 0);
 
@@ -94,7 +98,9 @@ export function facts(g: Graph, id: string, now: Now, load: LoadTarget[]): Facts
     default: {
       const to = g.edges.filter((e) => e.source === id).map((e) => e.target);
       const shares = to.map((t) => share(g, id, t, now, load));
-      return make('Requests passed on', to.length ? sum(shares) : undefined, '/s', '', to.map((t, i) => [`To ${g.nodes.find((n) => n.id === t)?.label ?? t}`, per(shares[i])]));
+      return make('Requests passed on', to.length ? sum(shares) : undefined, '/s', '', to.map((t, i) => [`To ${g.nodes.find((n) => n.id === t)?.label ?? t}`, per(shares[i])]),
+        // The services answer, but another caller is mixed in: not known, which is not the same as no data.
+        to.length && to.every((t) => now[t]?.rates.arriving !== undefined) && sum(shares) === undefined ? { short: '—' } : {});
     }
   }
 }
@@ -104,7 +110,7 @@ export interface Flow { rate: Record<string, number>; inside: Record<string, num
 export function flow(g: Graph, now: Now, load: LoadTarget[]): Flow {
   const out: Flow = { rate: {}, inside: {} };
   const put = (id: string, v: number | undefined) => { if (v !== undefined) out.rate[id] = v; };
-  for (const t of load) put(`${GEN} ${t.nodeId}`, t.rate);
+  for (const t of load) put(`${GEN} ${t.nodeId}`, fromGenerator(g, t.nodeId, now, load));
   for (const c of cables(g)) {
     if (c.from === GEN || c.dead) continue;
     const [from, to] = [typeOf(g, c.from), typeOf(g, c.to)];

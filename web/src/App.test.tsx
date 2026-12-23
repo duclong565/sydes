@@ -243,6 +243,44 @@ describe('changing a running system', () => {
 });
 
 describe('live numbers', () => {
+  it('are gone a few seconds after the readings stop', async () => {
+    await running();
+    frame([{ nodeId: 'o', at: 1000, inFlight: 7 }]);
+    expect(scene().parts[1]!.note).toBe('7 inside');
+    const later = Date.now() + 6000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    await waitFor(() => expect(scene().parts[1]!.note).toBe('No live data'), { timeout: 2000 });
+    clock.mockRestore();
+    expect(scene().flow).toEqual({ rate: {}, inside: {} });
+  });
+  it('keep their chart over a restart, with a mark', async () => {
+    await running();
+    frame([{ nodeId: 'o', at: 1000, inFlight: 7 }]);
+    act(() => useDesign.getState().config('o', { latencyMs: 480 }));
+    await waitFor(() => expect(button('Restart with changes')).toBeEnabled());
+    await userEvent.click(button('Restart with changes'));
+    await waitFor(() => expect(useLive.getState().marks).toHaveLength(1));
+    expect(useLive.getState().history.o!.some(([, v]) => v === 7)).toBe(true);
+  });
+  it('are not drawn while the system is still starting', async () => {
+    draw(saga);
+    serve({ '/api/runs': [{ runId: 'saga', state: 'starting', graph: saga }], '/api/status/': { state: 'starting', services: [] } });
+    render(<App />);
+    await screen.findByText(/^0 of 3 containers ready/);
+    expect(scene().flow).toBeNull();
+  });
+  it('do not show on a part that became another kind', async () => {
+    await running();
+    frame([{ nodeId: 'o', at: 1000, inFlight: 7 }]);
+    draw({ ...saga, nodes: [{ id: 'o', type: 'db', label: 'Store' }, ...saga.nodes.slice(1)], edges: [saga.edges[1]!] });
+    expect(scene().parts[1]!.note).toBe('Database');
+  });
+  it('name a part that was removed from the drawing', async () => {
+    await running();
+    act(() => useDesign.getState().remove('o'));
+    pick(null);
+    expect(screen.getByText('Order').parentElement).toHaveTextContent('OrderRemoved');
+  });
   it('lists every part, and a click opens it with CPU and memory under it', async () => {
     await running();
     frame([{ nodeId: 'o', at: 1000, inFlight: 7 }, { nodeId: 'k', at: 1000, published: 5, waiting: 3 }]);
@@ -265,7 +303,9 @@ describe('traffic', () => {
   it('is set by the slider while there is one cable', () => {
     render(<App />);
     draw(saga);
-    fireEvent.change(screen.getByLabelText('Requests/s, slider'), { target: { value: '400' } });
+    const slider = screen.getByLabelText('Requests/s, slider') as HTMLInputElement;
+    expect((400 - Number(slider.min)) % Number(slider.step)).toBe(0); // jsdom does not apply steps, a browser does
+    fireEvent.change(slider, { target: { value: '400' } });
     expect(nodes()[0]!.config?.loadRate).toBe(400);
     expect(scene().parts[0]!.note).toBe('Set to 400 requests/s');
   });
@@ -286,6 +326,10 @@ describe('traffic', () => {
     expect(screen.getByText('Measuring, 0 of 30 s')).toBeInTheDocument();
     expect(screen.getByLabelText('Requests/s')).toBeDisabled();
     expect(button('Stop traffic')).toBeEnabled();
+    for (const id of [GEN, `${GEN} o`]) {
+      pick(id);
+      for (const box of within(screen.getByLabelText('Settings')).getAllByRole('spinbutton', { hidden: true })) expect(box).toBeDisabled();
+    }
     act(() => finish(result()));
     expect(await screen.findByText('22 ms')).toBeInTheDocument();
     expect(screen.getByText('average, goal reached')).toBeInTheDocument();
