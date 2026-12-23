@@ -1,7 +1,7 @@
 {
   "experimentId": "pair",
   "nodes": [
-    { "id": "a", "type": "service", "label": "Edge A" },
+    { "id": "a", "type": "service", "label": "Edge A", "config": { "loadRate": 100 } },
     { "id": "b", "type": "service", "label": "Edge B" }
   ],
   "edges": [{ "source": "a", "target": "b" }]

@@ -12,7 +12,7 @@ describe('lbHandler.validate', () => {
     };
     const errors = lbHandler.validate(g.nodes[0]!, buildIndex(g));
     expect(errors).toHaveLength(1);
-    expect(errors[0]!.message).toMatch(/2/);
+    expect(errors[0]!.message).toMatch(/two services/);
   });
   it('passes with 2 service upstreams', () => {
     const g: Graph = {

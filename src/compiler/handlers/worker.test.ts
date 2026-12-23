@@ -52,7 +52,7 @@ describe('workerHandler.validate', () => {
 });
 
 describe('workerHandler.compile', () => {
-  it('emits SUBSCRIBE_TOPICS and DB_URL', () => {
+  it('emits SUBSCRIBE_TOPIC and DB_URL', () => {
     const g: Graph = {
       experimentId: 'e',
       nodes: [
@@ -64,8 +64,8 @@ describe('workerHandler.compile', () => {
     };
     const svc = workerHandler.compile(g.nodes[0]!, buildIndex(g));
     expect(svc.name).toBe('payment-worker');
-    expect(svc.image).toBe('sds/worker');
-    expect(svc.environment.SUBSCRIBE_TOPICS).toBe('order-events');
+    expect(svc.image).toBe('sds/worker:2');
+    expect(svc.environment.SUBSCRIBE_TOPIC).toBe('order-events');
     expect(svc.environment.DB_URL).toBe('postgres://postgres:sds@pay-db:5432/postgres?sslmode=disable');
   });
 });
@@ -81,7 +81,7 @@ describe('workerHandler.compile kafka broker', () => {
       edges: [{ source: 'w', target: 'k' }],
     };
     const env = workerHandler.compile(g.nodes[0]!, buildIndex(g)).environment;
-    expect(env.SUBSCRIBE_TOPICS).toBe('order-events');
+    expect(env.SUBSCRIBE_TOPIC).toBe('order-events');
     expect(env.KAFKA_BROKER).toBe('order-events:9092');
   });
 });

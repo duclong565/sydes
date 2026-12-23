@@ -1,4 +1,4 @@
-import type { Graph, LoadConfig, CompilerResult, CompilerError, ComposeService } from './types.js';
+import type { Graph, LoadConfig, CompilerResult, CompilerError, ComposeService, GraphIndex } from './types.js';
 import { buildIndex } from './graph-index.js';
 import { handlers } from './handlers/index.js';
 import { generateCompose } from './generators/compose.js';
@@ -13,15 +13,44 @@ const ALLOWED_EDGES = new Set<string>([
   'lb>service',
 ]);
 
+/** Services that call each other in a circle never answer: every request keeps calling until it times out. */
+function findLoop(index: GraphIndex): CompilerError[] {
+  const done = new Set<string>();
+  for (const start of index.nodeMap.keys()) {
+    const path: string[] = [];
+    let at: string | undefined = start;
+    // One downstream service per service is enforced elsewhere, so following the first is enough.
+    while (at && !done.has(at)) {
+      if (path.includes(at)) {
+        const names = [...path.slice(path.indexOf(at)), at].map((id) => index.nodeMap.get(id)!.label);
+        return [{ nodeId: at, message: `These services call each other in a loop: ${names.join(' → ')}. Remove a cable` }];
+      }
+      path.push(at);
+      at = index.outEdges(at).find((e) => e.source !== e.target && index.nodeMap.get(e.source)?.type === 'service' && index.nodeMap.get(e.target)?.type === 'service')?.target;
+    }
+    path.forEach((id) => done.add(id));
+  }
+  return [];
+}
+
 export function compile(graph: Graph, loadConfig?: LoadConfig): CompilerResult {
-  // 1. Duplicate-label check first.
+  // Docker uses this in project and network names.
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(graph.experimentId)) {
+    return { ok: false, errors: [{ nodeId: '', message: `"${graph.experimentId}" cannot be used as a name. Use small letters, numbers and dashes` }] };
+  }
+
+  // 1. Names first: everything else refers to them.
   const seen = new Map<string, string>();
   const dupErrors: CompilerError[] = [];
   for (const node of graph.nodes) {
     const slug = slugify(node.label);
+    if (!slug) {
+      dupErrors.push({ nodeId: node.id, message: `"${node.label}" needs at least one letter a–z or a number in its name` });
+      continue;
+    }
     const prior = seen.get(slug);
     if (prior) {
-      dupErrors.push({ nodeId: node.id, message: `Duplicate label "${node.label}" collides with node ${prior}` });
+      dupErrors.push({ nodeId: node.id, message: `Duplicate name: another part is already called "${node.label}". Rename one` });
     } else {
       seen.set(slug, node.id);
     }
@@ -57,6 +86,8 @@ export function compile(graph: Graph, loadConfig?: LoadConfig): CompilerResult {
       });
     }
   }
+
+  errors.push(...findLoop(index));
 
   // Load-targeting pass — only when a load config is supplied (Preview/Run pass none).
   if (loadConfig) {
@@ -101,7 +132,7 @@ export function compile(graph: Graph, loadConfig?: LoadConfig): CompilerResult {
       if (prior) {
         portErrors.push({
           nodeId: seen.get(svc.name) ?? svc.name,
-          message: `Host port ${hostPort} is published by both "${prior}" and "${svc.name}" — a host port can only be bound once per experiment`,
+          message: `Only one load balancer can run at a time: "${prior}" and "${svc.name}" both need host port ${hostPort}`,
         });
       } else {
         portOwner.set(hostPort, svc.name);

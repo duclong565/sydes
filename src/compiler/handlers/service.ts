@@ -1,15 +1,20 @@
 import type { NodeHandler } from '../types.js';
-import { slugify } from '../util.js';
+import { simErrors, slugify } from '../util.js';
 import { dbUrl } from './db.js';
 
 export const serviceHandler: NodeHandler = {
   validate(node, index) {
-    const errors = [];
+    const errors = simErrors(node);
     const hasEdge = index.inEdges(node.id).length > 0 || index.outEdges(node.id).length > 0;
-    if (!hasEdge) errors.push({ nodeId: node.id, message: 'Service must have at least one edge' });
+    if (!hasEdge && !node.config?.loadRate) errors.push({ nodeId: node.id, message: `${node.label} is not connected to anything` });
+    // The image has one slot for each; a second cable would silently replace the first.
+    for (const [type, name] of [['service', 'service'], ['kafka', 'Kafka']] as const) {
+      const targets = new Set(index.outEdges(node.id).map((e) => e.target).filter((t) => index.nodeMap.get(t)?.type === type));
+      if (targets.size > 1) errors.push({ nodeId: node.id, message: `${node.label} can send to one ${name} only. Remove a cable` });
+    }
     const ms = node.config?.msPerKb;
     if (ms !== undefined && (typeof ms !== 'number' || ms < 0)) {
-      errors.push({ nodeId: node.id, message: 'msPerKb must be ≥ 0' });
+      errors.push({ nodeId: node.id, message: `${node.label}: time per KB must be 0 or more` });
     }
     return errors;
   },
@@ -34,7 +39,7 @@ export const serviceHandler: NodeHandler = {
     return {
       name: slugify(node.label),
       // Bump when the image's behaviour changes, so preflight asks for a rebuild instead of running a stale one.
-      image: 'sds/microservice:2',
+      image: 'sds/microservice:3',
       environment: env,
       ...(kafkaDeps.length > 0 ? { dependsOn: kafkaDeps } : {}),
     };

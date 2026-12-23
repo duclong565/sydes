@@ -1,7 +1,7 @@
 {
   "experimentId": "saga",
   "nodes": [
-    { "id": "o", "type": "service", "label": "Order Service" },
+    { "id": "o", "type": "service", "label": "Order Service", "config": { "loadRate": 100 } },
     { "id": "k", "type": "kafka", "label": "Order Events" },
     { "id": "p", "type": "worker", "label": "Payment Worker" }
   ],

@@ -13,7 +13,7 @@ export const dbHandler: NodeHandler = {
   validate(node, index) {
     return index.inEdges(node.id).length > 0
       ? []
-      : [{ nodeId: node.id, message: 'Database must have at least one consumer' }];
+      : [{ nodeId: node.id, message: `${node.label} needs a worker that writes to it` }];
   },
   compile(node) {
     return {

@@ -24,7 +24,7 @@ describe('compile — valid graph', () => {
     if (!result.ok) return;
     expect(result.output.compose).toContain('order-service:');
     expect(result.output.compose).toContain('PUBLISH_TOPIC: "order-events"');
-    expect(result.output.compose).toContain('SUBSCRIBE_TOPICS: "order-events"');
+    expect(result.output.compose).toContain('SUBSCRIBE_TOPIC: "order-events"');
     expect(result.output.compose).toContain('sds-exp1-net:');
   });
 

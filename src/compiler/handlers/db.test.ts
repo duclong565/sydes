@@ -8,7 +8,7 @@ describe('dbHandler.validate', () => {
     const g: Graph = { experimentId: 'e', nodes: [{ id: 'd', type: 'db', label: 'DB' }], edges: [] };
     const errors = dbHandler.validate(g.nodes[0]!, buildIndex(g));
     expect(errors).toHaveLength(1);
-    expect(errors[0]!.message).toMatch(/consumer/i);
+    expect(errors[0]!.message).toMatch(/needs a worker/);
   });
   it('passes when db has a consumer', () => {
     const g: Graph = {

@@ -8,7 +8,7 @@ export const lbHandler: NodeHandler = {
       .filter((e) => index.nodeMap.get(e.target)?.type === 'service');
     return serviceUpstreams.length >= 2
       ? []
-      : [{ nodeId: node.id, message: 'Load balancer requires at least 2 service upstreams' }];
+      : [{ nodeId: node.id, message: `${node.label} needs at least two services to share between` }];
   },
   compile(node) {
     return {

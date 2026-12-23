@@ -12,7 +12,7 @@ describe('serviceHandler.validate', () => {
     const g: Graph = { experimentId: 'e', nodes: [{ id: 's', type: 'service', label: 'Orphan' }], edges: [] };
     const errors = serviceHandler.validate(g.nodes[0]!, idxFor(g));
     expect(errors).toHaveLength(1);
-    expect(errors[0]!.message).toMatch(/at least one edge/i);
+    expect(errors[0]!.message).toMatch(/not connected/);
   });
   it('passes when service has an edge', () => {
     const g: Graph = {
@@ -37,7 +37,7 @@ describe('serviceHandler.compile', () => {
     };
     const svc = serviceHandler.compile(g.nodes[0]!, idxFor(g));
     expect(svc.name).toBe('order-service');
-    expect(svc.image).toBe('sds/microservice:2');
+    expect(svc.image).toBe('sds/microservice:3');
     expect(svc.environment.LATENCY_MS).toBe('20');
     expect(svc.environment.ERROR_RATE).toBe('0.01');
     expect(svc.environment.DB_URL).toBe('postgres://postgres:sds@orders-db:5432/postgres?sslmode=disable');
@@ -135,6 +135,6 @@ describe('serviceHandler msPerKb', () => {
   it('validate rejects a negative msPerKb', () => {
     const idx = buildIndex(g(-1));
     const errs = serviceHandler.validate(idx.nodeMap.get('s')!, idx);
-    expect(errs.some((e) => /msPerKb must be ≥ 0/.test(e.message))).toBe(true);
+    expect(errs.some((e) => /time per KB must be 0 or more/.test(e.message))).toBe(true);
   });
 });

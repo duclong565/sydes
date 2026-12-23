@@ -8,39 +8,27 @@ export const kafkaHandler: NodeHandler = {
     const hasPublisher = inEdges.some((e) => index.nodeMap.get(e.source)?.type === 'service');
     const hasSubscriber = inEdges.some((e) => index.nodeMap.get(e.source)?.type === 'worker');
     if (!hasPublisher)
-      errors.push({ nodeId: node.id, message: 'Kafka must have at least one publisher' });
+      errors.push({ nodeId: node.id, message: `${node.label} needs a service that sends to it (a publisher)` });
     if (!hasSubscriber)
-      errors.push({ nodeId: node.id, message: 'Kafka must have at least one subscriber' });
+      errors.push({ nodeId: node.id, message: `${node.label} needs a worker that reads from it (a subscriber)` });
     const p = node.config?.partitions;
     if (p !== undefined && (!Number.isInteger(p) || p < 1))
-      errors.push({ nodeId: node.id, message: 'Kafka partitions must be a whole number ≥ 1' });
+      errors.push({ nodeId: node.id, message: `${node.label}: partitions must be a whole number, 1 or more` });
     return errors;
   },
   compile(node, index) {
     const name = slugify(node.label);
-    // Collect all worker subscriber topic lists to derive consumer group ids.
-    const subscriberGroupIds: string[] = index
-      .inEdges(node.id)
-      .filter((e) => index.nodeMap.get(e.source)?.type === 'worker')
-      .map((e) => {
-        // group id = "sds-" + worker's subscribed topics joined by "-"
-        const worker = index.nodeMap.get(e.source)!;
-        const topics = index.outEdges(worker.id)
-          .filter((we) => index.nodeMap.get(we.target)?.type === 'kafka')
-          .map((we) => slugify(index.nodeMap.get(we.target)!.label));
-        return `sds-${topics.join('-')}`;
-      });
+    const hasWorker = index.inEdges(node.id).some((e) => index.nodeMap.get(e.source)?.type === 'worker');
     // Build a healthcheck that:
     //   1. verifies kafka is up (--list)
     //   2. creates the topic (--create --if-not-exists)
-    //   3. verifies every subscriber consumer group is active (so up --wait blocks until workers are consuming)
-    const groupChecks = subscriberGroupIds
-      .map((g) => `/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx '${g}'`)
-      .join(' && ');
+    //   3. verifies the workers' consumer group is active (so up --wait blocks until workers are consuming)
+    // Every worker on this topic shares the group the image names after it.
+    const groupCheck = `/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx 'sds-${name}'`;
     const healthCmd = [
       `/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list`,
       `/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic ${name} --partitions ${node.config?.partitions ?? 1} --replication-factor 1`,
-      ...(groupChecks ? [groupChecks] : []),
+      ...(hasWorker ? [groupCheck] : []),
     ].join(' && ') + ' || exit 1';
     return {
       name,

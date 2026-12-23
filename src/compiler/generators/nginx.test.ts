@@ -15,4 +15,8 @@ describe('generateNginx', () => {
   it('sets client_max_body_size above the 1024 KB body cap', () => {
     expect(generateNginx(['a', 'b'])).toContain('client_max_body_size 2m;');
   });
+
+  it('does not log every request', () => {
+    expect(generateNginx(['a', 'b'])).toContain('access_log off;');
+  });
 });
