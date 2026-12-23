@@ -78,13 +78,13 @@ A `kafka` node carries a `config.partitions` (default 1) → wires `--partitions
 
 ## Image Env-Var APIs
 
-`sds/microservice` (Go HTTP sim) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, UPSTREAM_HTTP, KAFKA_BROKER, PUBLISH_TOPIC, MS_PER_KB` (per-KB body latency: adds `bytesReceived/1024 × msPerKb` ms to the simulated sleep; default 0 = byte-identical to before). Exposes `/metrics` (Prometheus text) + `/health`; handles HTTP, optional upstream cascade, optional Kafka publish.
+`sds/microservice` (Go HTTP sim) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, UPSTREAM_HTTP, KAFKA_BROKER, PUBLISH_TOPIC, MS_PER_KB` (per-KB body latency: adds `bytesReceived/1024 × msPerKb` ms to the simulated sleep; default 0 = byte-identical to before). Exposes `/metrics` (Prometheus text, incl. `downstream_wait_seconds_total` = time spent waiting on upstream/Kafka) + `/health`; handles HTTP, optional upstream cascade, optional Kafka publish.
 
 `sds/worker` (Go consumer) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, KAFKA_BROKER, SUBSCRIBE_TOPICS, DB_URL`. Consumes a Kafka consumer group, simulates work, persists to postgres via pgx (on the ok path); `/health` + `/metrics`.
 
 ## Agent HTTP API (`src/agent/`)
 
-`GET /api/examples` · `POST /api/compile` (preview) · `POST /api/run` (async → `runId`, runs in background) · `GET /api/status/:runId` (poll) · `POST /api/stop` (also works on an **errored** run, to clean up a partial stack) · `GET /api/logs/:runId` · `GET /api/metrics/:runId` (**WebSocket** — streams per-node CPU%/mem + per-db write count). Built via `buildServer(deps)` with the engine `Runner` injected (a `FakeRunner` is used in tests, so the whole agent is testable without Docker). DB writes come from `dbWrites()` (`src/agent/db-rows.ts`): `docker exec psql` → `sum(n_tup_ins)` over `pg_stat_user_tables`.
+`GET /api/examples` · `POST /api/compile` (preview) · `POST /api/run` (async → `runId`, runs in background) · `GET /api/runs` (live runs with their graph, so the SPA reattaches after a refresh) · `GET /api/status/:runId` (poll) · `POST /api/load/:runId` (k6 result + `perNode` own/total ms per service, from each service's `/metrics` before and after the load) · `POST /api/stop` (also works on an **errored** run, to clean up a partial stack) · `GET /api/logs/:runId` · `GET /api/metrics/:runId` (**WebSocket** — streams per-node CPU%/mem + per-db write count). Built via `buildServer(deps)` with the engine `Runner` injected (a `FakeRunner` is used in tests, so the whole agent is testable without Docker). DB writes come from `dbWrites()` (`src/agent/db-rows.ts`): `docker exec psql` → `sum(n_tup_ins)` over `pg_stat_user_tables`.
 
 ## Key Technical Constraints
 
