@@ -32,11 +32,13 @@ type Server struct {
 	client    *http.Client
 	publisher Publisher
 	failures  *Failures
+	accepted  chan struct{} // nil = no limit; holds those being handled and those in line
+	places    chan struct{} // those being handled
 }
 
 // NewServer constructs a Server with a 2s upstream timeout.
 func NewServer(cfg Config, rnd RandSource, metrics *Metrics, publisher Publisher) *Server {
-	return &Server{
+	s := &Server{
 		cfg:       cfg,
 		rand:      rnd,
 		metrics:   metrics,
@@ -44,6 +46,11 @@ func NewServer(cfg Config, rnd RandSource, metrics *Metrics, publisher Publisher
 		publisher: publisher,
 		failures:  NewFailures(),
 	}
+	if cfg.Concurrency > 0 {
+		s.places = make(chan struct{}, cfg.Concurrency)
+		s.accepted = make(chan struct{}, 2*cfg.Concurrency) // the line is as long as there are places
+	}
+	return s
 }
 
 // Routes returns the HTTP handler. Uses Go 1.22+ method patterns.
@@ -60,14 +67,54 @@ func delayMs(cfg Config, bytes int64, jitter int) float64 {
 	return float64(cfg.LatencyMS) + float64(jitter) + float64(bytes)/1024.0*cfg.MsPerKb
 }
 
+// statusGaveUp marks a caller that hung up while in line (nginx's 499).
+const statusGaveUp = 499
+
+// takePlace waits in line for a free place. false = the caller gave up.
+func (s *Server) takePlace(ctx context.Context) bool {
+	start := time.Now()
+	s.metrics.Waiting.Inc()
+	defer func() {
+		s.metrics.Waiting.Dec()
+		s.metrics.LineWait.Add(time.Since(start).Seconds())
+	}()
+	select {
+	case s.places <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
 func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
+	if s.accepted != nil {
+		select {
+		case s.accepted <- struct{}{}:
+			defer func() { <-s.accepted }()
+		default:
+			s.failures.Add("requests turned away, every place and the line were full", strconv.Itoa(http.StatusTooManyRequests))
+			s.respond(w, http.StatusTooManyRequests, map[string]string{"error": "full"})
+			return
+		}
+	}
+
 	s.metrics.InFlight.Inc()
 	defer s.metrics.InFlight.Dec()
 
 	start := time.Now()
 	defer func() { s.metrics.Duration.Observe(time.Since(start).Seconds()) }()
 
+	// Read first: Go notices a caller that hangs up only once the body is read.
 	n, _ := io.Copy(io.Discard, r.Body)
+
+	// A place is kept until the answer is sent, also while waiting for another service or Kafka.
+	if s.places != nil {
+		if !s.takePlace(r.Context()) {
+			s.respond(w, statusGaveUp, map[string]string{"error": "caller gave up"})
+			return
+		}
+		defer func() { <-s.places }()
+	}
 
 	jitter := 0
 	if s.cfg.JitterMS > 0 {
@@ -85,7 +132,7 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		sent := time.Now()
 		resp, err := s.client.Post(s.cfg.UpstreamHTTP, "application/json", http.NoBody)
 		s.metrics.DownstreamWait.Add(time.Since(sent).Seconds())
-		if err != nil || resp.StatusCode >= 500 {
+		if err != nil || resp.StatusCode >= 400 {
 			if resp != nil {
 				resp.Body.Close()
 			}

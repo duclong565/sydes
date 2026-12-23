@@ -14,6 +14,7 @@ type Config struct {
 	JitterMS     int
 	ErrorRate    float64
 	MsPerKb      float64
+	Concurrency  int // requests handled at once; 0 = no limit
 	UpstreamHTTP string
 	KafkaBroker  string // e.g. "kafka:9092"
 	PublishTopic string // e.g. "order-events"
@@ -44,6 +45,15 @@ func FromEnv() (Config, error) {
 		return Config{}, err
 	}
 	cfg.JitterMS = n
+
+	n, err = nonNegInt("CONCURRENCY")
+	if err != nil {
+		return Config{}, err
+	}
+	if n > 1000 {
+		return Config{}, fmt.Errorf("CONCURRENCY must be 0-1000, got %d", n)
+	}
+	cfg.Concurrency = n
 
 	if v := os.Getenv("ERROR_RATE"); v != "" {
 		f, err := strconv.ParseFloat(v, 64)

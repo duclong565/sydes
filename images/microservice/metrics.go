@@ -16,6 +16,8 @@ type Metrics struct {
 	Duration       prometheus.Histogram
 	InFlight       prometheus.Gauge
 	DownstreamWait prometheus.Counter // part of Duration spent waiting on others
+	Waiting        prometheus.Gauge   // part of InFlight still in line for a place
+	LineWait       prometheus.Counter // part of Duration spent in that line
 }
 
 // NewMetrics builds and registers all collectors, including Go/process baseline
@@ -41,10 +43,18 @@ func NewMetrics() *Metrics {
 			Name: "downstream_wait_seconds_total",
 			Help: "Seconds spent waiting for the upstream call and the Kafka publish.",
 		}),
+		Waiting: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "http_waiting_requests",
+			Help: "Accepted requests still in line for a free place.",
+		}),
+		LineWait: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "line_wait_seconds_total",
+			Help: "Seconds accepted requests spent in line for a free place.",
+		}),
 	}
-	reg.MustRegister(m.Requests, m.Duration, m.InFlight, m.DownstreamWait)
+	reg.MustRegister(m.Requests, m.Duration, m.InFlight, m.DownstreamWait, m.Waiting, m.LineWait)
 	// Report 0 from the start: a reader must be able to tell "none yet" from "could not read".
-	for _, status := range []string{"200", "500", "502", "503"} {
+	for _, status := range []string{"200", "500", "502", "503", "429", "499"} {
 		m.Requests.WithLabelValues(status)
 	}
 	reg.MustRegister(collectors.NewGoCollector())
