@@ -6,6 +6,7 @@ import { Canvas } from './Canvas.js';
 import { Inspector } from './Inspector.js';
 import { Drawer, type DrawerTab } from './Drawer.js';
 import { RunBadge } from './RunBadge.js';
+import { hasDrifted } from './drift.js';
 import { useMetricsStore } from './metrics-store.js';
 
 function errorText(errors: unknown[]): string {
@@ -28,8 +29,15 @@ export function App() {
   const experimentId = useGraphStore((s) => s.experimentId);
   const setExperimentId = useGraphStore((s) => s.setExperimentId);
   const loadExample = useGraphStore((s) => s.loadExample);
+  const restoreGraph = useGraphStore((s) => s.restoreGraph);
+  const toGraph = useGraphStore((s) => s.toGraph);
 
   const nodes = useGraphStore((s) => s.nodes);
+  const edges = useGraphStore((s) => s.edges);
+  const drifted = useMemo(
+    () => runGraph !== null && hasDrifted(runGraph, toGraph()),
+    [runGraph, toGraph, experimentId, nodes, edges],
+  );
   const sources = useMemo(
     () =>
       nodes
@@ -46,12 +54,13 @@ export function App() {
   );
   const totalRps = sources.reduce((acc, t) => acc + t.rate, 0);
 
-  const metricsByService = useMetricsStore((s) => s.byService);
+  const metricsByNode = useMetricsStore((s) => s.byNode);
   const setSnapshot = useMetricsStore((s) => s.setSnapshot);
   const clearMetrics = useMetricsStore((s) => s.clear);
   const [wsLive, setWsLive] = useState(false);
   const [durationSec, setDurationSec] = useState(10);
   const [lastLoad, setLastLoad] = useState<K6Result | null>(null);
+  const [launching, setLaunching] = useState(false);
   const [sending, setSending] = useState(false);
   const loading = sending || (status?.loadInFlight ?? false);
 
@@ -125,10 +134,24 @@ export function App() {
       else setError(`Compile failed: ${errorText(r.errors)}`);
     } catch (e) { setError(String(e)); }
   }
+  async function stopRun(id: string) {
+    const r = await api.stop(id);
+    if (r.state !== 'stopped') throw new Error(`Could not stop ${id}: ${r.error ?? 'unknown reason'}`);
+  }
   async function onRun() {
     ranHere.current = true;
+    setLaunching(true);
     try {
-      const graph = useGraphStore.getState().toGraph();
+      const graph = toGraph();
+      // The agent replaces a run of the same name. Under a new name the old containers would
+      // be left behind, so stop them first, but only once the new drawing is known to compile.
+      if (runId && runId !== graph.experimentId) {
+        const c = await api.compile(graph);
+        if (!c.ok) { setError(`Compile failed: ${errorText(c.errors)}`); return; }
+        await stopRun(runId);
+        setStatus({ runId, state: 'stopped', services: [] });
+        setRunId('');
+      }
       const r = await api.run(graph);
       if ('runId' in r) {
         setError(null);
@@ -141,11 +164,12 @@ export function App() {
         setDrawerOpen(true);
       } else setError(`Compile failed: ${errorText(r.errors)}`);
     } catch (e) { setError(String(e)); }
+    finally { setLaunching(false); }
   }
   async function onStop() {
     if (!runId) return;
     try {
-      await api.stop(runId);
+      await stopRun(runId);
       setStatus({ runId, state: 'stopped', services: [] });
       setRunId(''); // halts polling
     } catch (e) { setError(String(e)); }
@@ -199,16 +223,24 @@ export function App() {
             <span className={`text-[11px] font-semibold ${sources.length ? 'text-load' : 'text-muted'}`}>
               {sources.length ? `⚡ ${sources.length} sources · ${totalRps} rps` : 'select a service → toggle ⚡ Load source'}
             </span>
-            <button onClick={onRunLoad} disabled={loading || sources.length === 0}
+            <button onClick={onRunLoad} disabled={loading || drifted || sources.length === 0}
               className="rounded-md bg-load px-2.5 py-1 text-sm font-semibold text-[#1a0a02] transition hover:brightness-110 disabled:opacity-40">
               {loading ? 'Running load…' : 'Run load'}
             </button>
           </div>
         )}
         <button className="rounded-md border border-line px-3 py-1 text-sm text-ink transition hover:bg-white/5" onClick={onPreview}>Preview</button>
-        <button className="rounded-md bg-svc px-3 py-1 text-sm font-semibold text-[#04122e] transition hover:brightness-110 disabled:opacity-40" disabled={warming} onClick={onRun}>Run</button>
+        <button className="rounded-md bg-svc px-3 py-1 text-sm font-semibold text-[#04122e] transition hover:brightness-110 disabled:opacity-40" disabled={warming || launching} onClick={onRun}>Run</button>
         <button className="rounded-md bg-red-600 px-3 py-1 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-40" disabled={!stoppable} onClick={onStop}>Stop</button>
       </div>
+
+      {state === 'running' && drifted && runGraph && (
+        <div role="status" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-sm text-amber-200">
+          <span className="flex-1">Drawing has changed since this run started.</span>
+          <button onClick={onRun} disabled={launching || loading} className="rounded-md bg-amber-300 px-2.5 py-0.5 font-semibold text-black transition hover:brightness-110 disabled:opacity-40">Restart with changes</button>
+          <button onClick={() => restoreGraph(runGraph)} disabled={launching} className="rounded-md border border-amber-300/40 px-2.5 py-0.5 transition hover:bg-amber-500/20 disabled:opacity-40">Discard changes</button>
+        </div>
+      )}
 
       {error && (
         <div className="flex shrink-0 items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-4 py-1.5 text-sm text-red-300">
@@ -232,8 +264,9 @@ export function App() {
         compose={compose}
         status={status}
         logs={logs}
-        metrics={Object.entries(metricsByService).map(([service, m]) => ({ service, cpuPercent: m.cpuPercent, memMB: m.memMB, writes: m.writes, writesPerSec: m.writesPerSec }))}
+        metrics={Object.values(metricsByNode)}
         lastLoad={lastLoad}
+        stale={drifted}
         nodeLabels={Object.fromEntries(nodes.map((n) => [n.id, n.data.label]))}
       />
     </div>

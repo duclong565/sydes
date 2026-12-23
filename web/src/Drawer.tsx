@@ -14,6 +14,7 @@ interface DrawerProps {
   metrics: ServiceMetric[];
   lastLoad: K6Result | null;
   nodeLabels: Record<string, string>;
+  stale?: boolean; // the drawing changed after lastLoad was measured
 }
 
 function TabButton({ tab, active, onSelect, children }: { tab: DrawerTab; active: boolean; onSelect(t: DrawerTab): void; children: string }) {
@@ -63,7 +64,7 @@ function ServiceTimes({ timings, nodeLabels }: { timings: NodeTiming[]; nodeLabe
   );
 }
 
-export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs, metrics, lastLoad, nodeLabels }: DrawerProps) {
+export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs, metrics, lastLoad, nodeLabels, stale }: DrawerProps) {
   return (
     <div className="shrink-0 border-t border-line bg-surface">
       <div className="flex items-center px-2">
@@ -91,6 +92,7 @@ export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs
           )}
           {tab === 'metrics' && (
             <div>
+              {lastLoad && stale && <div className="mb-2 text-xs font-semibold text-amber-300">Before your changes</div>}
               {lastLoad && (
                 <div className="mb-3 overflow-hidden rounded-lg border border-line">
                   <div className="bg-surface2 px-3 py-1.5 text-xs font-semibold text-dim">Load results</div>

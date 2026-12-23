@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App.js';
 import { api } from './api.js';
@@ -36,7 +36,7 @@ function runningFetch() {
 beforeEach(() => {
   vi.restoreAllMocks();
   useGraphStore.setState({ experimentId: 'untitled', nodes: [], edges: [], selectedId: null });
-  useMetricsStore.setState({ byService: {} });
+  useMetricsStore.setState({ byNode: {} });
   MockWS.last = null;
   vi.stubGlobal('WebSocket', MockWS as unknown as typeof WebSocket);
 });
@@ -69,7 +69,7 @@ describe('App brick 4 (metrics WS)', () => {
     const sock = MockWS.last!;
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(sock.closed).toBe(true));
-    expect(useMetricsStore.getState().byService).toEqual({});
+    expect(useMetricsStore.getState().byNode).toEqual({});
   });
 });
 
@@ -354,5 +354,76 @@ describe('App reattach after refresh', () => {
     await waitFor(() => expect(screen.getAllByText(/port taken/).length).toBeGreaterThan(0));
     await userEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(screen.getByText('● Running')).toBeInTheDocument());
+  });
+});
+
+describe('App when the drawing no longer matches the run', () => {
+  const NOTICE = 'Drawing has changed since this run started.';
+  const latency = (latencyMs: number) => act(() => store().updateNode('o', { config: { latencyMs, loadRate: 50 } }));
+  async function running(replies: Record<string, Reply> = {}) {
+    const a = agent({
+      '/api/runs': [activeRun(sagaGraph)],
+      '/api/compile': { ok: true, output: { compose: '' } },
+      '/api/stop': { runId: 'saga', state: 'stopped' },
+      '/api/run': (body: string) => new Response(JSON.stringify({ runId: JSON.parse(body).graph.experimentId, state: 'starting' })),
+      ...replies,
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run load' })).toBeEnabled());
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    return a;
+  }
+  const posts = (calls: string[]) => calls.filter((u) => ['/api/compile', '/api/stop', '/api/run'].includes(u));
+
+  it('locks Run load, and Discard changes puts the drawing back', async () => {
+    await running();
+    latency(500);
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run load' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(store().toGraph()).toEqual(sagaGraph);
+  });
+
+  it('Restart with changes runs the new drawing', async () => {
+    let sent = '';
+    await running({ '/api/run': (body: string) => { sent = body; return new Response(JSON.stringify({ runId: 'saga', state: 'starting' })); } });
+    latency(500);
+    await userEvent.click(screen.getByRole('button', { name: 'Restart with changes' }));
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+    expect(JSON.parse(sent).graph.nodes[0].config.latencyMs).toBe(500);
+  });
+
+  it('stops the old experiment before running under a new name', async () => {
+    const a = await running();
+    act(() => store().setExperimentId('b'));
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(posts(a.calls())).toEqual(['/api/compile', '/api/stop', '/api/run']));
+  });
+
+  it('leaves the old experiment alone when the new drawing is invalid', async () => {
+    const a = await running({ '/api/compile': { ok: false, errors: [{ message: 'Kafka needs a publisher' }] } });
+    act(() => store().setExperimentId('b'));
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(screen.getByText(/Kafka needs a publisher/)).toBeInTheDocument());
+    expect(posts(a.calls())).toEqual(['/api/compile']);
+  });
+
+  it('does not start the new experiment when the old one cannot be stopped', async () => {
+    const a = await running({ '/api/stop': { error: 'docker is not responding' } });
+    act(() => store().setExperimentId('b'));
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(screen.getByText(/docker is not responding/)).toBeInTheDocument());
+    expect(posts(a.calls())).toEqual(['/api/compile', '/api/stop']);
+  });
+
+  it('labels results that predate the change', async () => {
+    const lastLoad = { perTarget: [], total: { requests: 0, targetRps: 0, achievedRps: 0, dropped: 0, droppedRps: 0, errorRate: 0 }, perNode: [] };
+    await running({ '/api/runs': [{ ...activeRun(sagaGraph), lastLoad }] });
+    await userEvent.click(screen.getByRole('button', { name: 'Metrics' }));
+    await userEvent.click(screen.getByRole('button', { name: /expand/ }));
+    expect(screen.queryByText('Before your changes')).toBeNull();
+    latency(500);
+    expect(screen.getByText('Before your changes')).toBeInTheDocument();
   });
 });

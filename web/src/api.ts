@@ -88,7 +88,7 @@ export const api = {
   runs: () => jsonFetch<ActiveRun[]>('/api/runs'),
   status: (runId: string) => jsonFetch<RunStatus>(`/api/status/${runId}`),
   stop: (runId: string) =>
-    jsonFetch<{ runId: string; state: string }>('/api/stop', { method: 'POST', body: JSON.stringify({ runId }) }),
+    jsonFetch<{ runId: string; state: string; error?: string }>('/api/stop', { method: 'POST', body: JSON.stringify({ runId }) }),
   logs: (runId: string) => jsonFetch<{ runId: string; lines: string }>(`/api/logs/${runId}`),
   load: (runId: string, durationSec: number, targets: { nodeId: string; rate: number; bodyKb?: number }[]) =>
     jsonFetch<LoadResult>(`/api/load/${runId}`, { method: 'POST', body: JSON.stringify({ durationSec, targets }) }),

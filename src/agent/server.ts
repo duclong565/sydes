@@ -144,6 +144,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
         socket.close();
         return;
       }
+      const nodeIds = new Map(rec.graph.nodes.map((n) => [slugify(n.label), n.id]));
       const dbSlugs = new Set(rec.graph.nodes.filter((n) => n.type === 'db').map((n) => slugify(n.label)));
       const push = async () => {
         try {
@@ -151,8 +152,8 @@ export function buildServer(deps: AgentDeps): AgentServer {
           const frame = await Promise.all(
             snaps.map(async (s) => {
               const service = serviceName(s.name, runId);
-              const entry: { service: string; cpuPercent: number; memMB: number; writes?: number } = {
-                service, cpuPercent: s.cpuPercent, memMB: s.memMB,
+              const entry: { service: string; nodeId?: string; cpuPercent: number; memMB: number; writes?: number } = {
+                service, nodeId: nodeIds.get(service), cpuPercent: s.cpuPercent, memMB: s.memMB,
               };
               if (dbSlugs.has(service)) {
                 const w = await dbWrites(deps.runner, s.name);

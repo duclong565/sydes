@@ -53,7 +53,8 @@ describe('GET /api/metrics/:runId (websocket)', () => {
         ws.on('error', reject);
         setTimeout(() => reject(new Error('no frame')), 5000);
       });
-      const parsed = JSON.parse(frame) as Array<{ service: string; cpuPercent: number; memMB: number }>;
+      const parsed = JSON.parse(frame) as Array<{ service: string; nodeId?: string; cpuPercent: number; memMB: number }>;
+      expect(parsed[0]!.nodeId).toBe('o');
       expect(parsed[0]!.service).toBe('order-service');
       expect(parsed[0]!.cpuPercent).toBeGreaterThan(0);
       expect(parsed[0]!.memMB).toBeCloseTo(50, 0);

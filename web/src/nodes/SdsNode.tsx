@@ -1,7 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { AppNode, NodeType } from '../store.js';
 import { useMetricsStore } from '../metrics-store.js';
-import { slugify } from '../slug.js';
 import { NodeMetricBadge } from './NodeMetricBadge.js';
 
 const HEADER: Record<NodeType, string> = {
@@ -11,8 +10,8 @@ const BORDER: Record<NodeType, string> = {
   service: 'border-blue-500/60', kafka: 'border-amber-500/60', worker: 'border-pink-500/60', db: 'border-emerald-500/60', lb: 'border-slate-400/60',
 };
 
-export function SdsNode({ data }: NodeProps<AppNode>) {
-  const metric = useMetricsStore((s) => s.byService[slugify(data.label)]);
+export function SdsNode({ id, data }: NodeProps<AppNode>) {
+  const metric = useMetricsStore((s) => s.byNode[id]);
 
   // DB renders as a postgres cylinder (matches the landing diagram).
   if (data.type === 'db') {

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { describe, it, expect } from 'vitest';
 import { SdsNode } from './SdsNode.js';
+import { useMetricsStore } from '../metrics-store.js';
 
 const renderNode = (data: any) =>
   render(<ReactFlowProvider><SdsNode id="n1" data={data} type="sds" selected={false} zIndex={0} isConnectable dragging={false} xPos={0} yPos={0} /></ReactFlowProvider> as any);
@@ -27,4 +28,11 @@ describe('SdsNode ⚡ chip', () => {
     renderNode({ type: 'service', label: 'Idle', config: { loadRate: 0 } });
     expect(screen.queryByText(/\/s/)).not.toBeInTheDocument();
   });
+});
+
+it('keeps showing live metrics after the node is renamed', () => {
+  useMetricsStore.getState().setSnapshot([{ service: 'order-service', nodeId: 'n1', cpuPercent: 12, memMB: 48 }]);
+  renderNode({ type: 'service', label: 'Something Else' });
+  expect(screen.getByText(/48/)).toBeInTheDocument();
+  useMetricsStore.getState().clear();
 });
