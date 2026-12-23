@@ -4,11 +4,11 @@
 
 **Build a system out of bricks. Send it real traffic. See which part holds it back.**
 
-[Website](https://duclong565.github.io/sydes/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Development](#development)
+[Website](https://duclong565.github.io/sydes/) · [Levels](#levels) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Development](#development)
 
-<img src="docs/media/run.gif" width="960" alt="SyDes running six containers. Requests flow from the traffic generator through a load balancer and two services, and events pile up in Kafka.">
+<img src="docs/media/level.gif" width="960" alt="Level 1 of SyDes. One desk is too small and turns requests away. With a second desk and a balancer the level is solved.">
 
-<sub>A real run: 200 requests a second into six containers. Billing cannot keep up, so orders pile up in Kafka.</sub>
+<sub>Level 1 on real containers. One Desk turns away 53 of 150 requests a second. Two behind a balancer answer them all. Some waiting is cut out.</sub>
 
 </div>
 
@@ -20,8 +20,26 @@ SyDes is a system design sandbox. You assemble an architecture on a 3D board, an
 - **Set** how long a service takes, how many requests it handles at once, how often it fails, how many partitions Kafka has, and how many requests arrive each second.
 - **Watch** requests inside each service, events waiting in Kafka, worker speed and database writes, with a 60-second chart per part.
 - **Read** the log of every container in one place, by part or errors only.
-- **Play levels**: a real system to rescue with a limited set of bricks, just enough to pass. Press **Levels** in the app. Level 0 shows how it works.
+- **Play** 13 puzzle [levels](#levels) with a limited set of bricks.
 - **Reach a goal**: set an average response time. The result says whether you met it, which part is in the way, and how the run before did.
+
+## Levels
+
+Each level is a system in trouble. You get a few bricks with fixed settings, a small budget, and a goal. SyDes runs your build, says which part filled up, and leaves the fix to you. The right build is just enough to pass.
+
+| Chapter | Levels | What they are about |
+|---|---|---|
+| **Hold the rush** | 0 to 4 | Capacity, load balancing, chains of calls, scaling the bottleneck |
+| **Later is fine** | 5 to 8 | Background work, partitions, two jobs for every event |
+| **Everything at once** | 9 to 12 | Flash sale, isolation, large requests, a jam that moves |
+
+Press **Levels** in the app. Level 0 is a short tutorial, and you can leave one level per chapter unsolved and move on. If your computer was too busy to measure fairly, the run does not count.
+
+## Build your own
+
+<img src="landing/media/app.webp" width="960" alt="The free board with six running parts. 200 requests a second go through a load balancer to two services, and events pile up in Kafka.">
+
+On the free board you choose the parts, the cables and every number. Here 200 requests a second enter six containers. Billing cannot keep up, so orders pile up in Kafka.
 
 ## The parts
 
@@ -29,7 +47,7 @@ SyDes is a system design sandbox. You assemble an architecture on a 3D board, an
 |:-:|---|---|
 | <img src="landing/media/gen.webp" width="72" alt=""> | **Traffic generator** | [k6](https://k6.io), at a constant number of requests per second |
 | <img src="landing/media/lb.webp" width="72" alt=""> | **Load balancer** | nginx, round robin over two or more services |
-| <img src="landing/media/service.webp" width="72" alt=""> | **Service** | A small Go HTTP server with the delay and failure rate you set |
+| <img src="landing/media/service.webp" width="72" alt=""> | **Service** | A small Go HTTP server with the delay, capacity and failure rate you set |
 | <img src="landing/media/kafka.webp" width="72" alt=""> | **Kafka** | Apache Kafka 3.7 (KRaft, one broker) |
 | <img src="landing/media/worker.webp" width="72" alt=""> | **Worker** | A Go consumer that handles one event at a time |
 | <img src="landing/media/db.webp" width="72" alt=""> | **Database** | Postgres, storing what the workers write |
@@ -52,7 +70,7 @@ npm --prefix web install
 npm run dev
 ```
 
-Open <http://localhost:5173>, choose **Open example**, press **Start**, then **Send traffic**. The first start also downloads the Kafka, Postgres, nginx and k6 images. Kafka usually needs 10 to 30 seconds to get ready.
+Open <http://localhost:5173>, and press **Levels** to play. To look around freely, choose **Open example**, press **Start**, then **Send traffic**. The first start also downloads the Kafka, Postgres, nginx and k6 images. Kafka usually needs 10 to 30 seconds to get ready.
 
 **A first experiment.** Open the example `service-pair`, set Edge B to 480 ms and the traffic to 200 requests/s. About 96 requests sit inside Edge B at any moment (200 × 0.48). Set it to 20 ms, restart, and only about 4 are left.
 
@@ -91,6 +109,7 @@ Example designs are in [`examples/`](examples/).
 |---|---|
 | [`src/compiler`](src/compiler/) | Checks a design and writes Compose, nginx and k6 files |
 | [`src/engine`](src/engine/) | Drives Docker and k6 |
+| [`src/levels`](src/levels/) | The puzzle levels, and how a run is judged |
 | [`src/agent`](src/agent/) | The local HTTP and WebSocket API |
 | [`web`](web/) | The 3D board and its panels |
 | [`images`](images/) | The Go service and worker |
