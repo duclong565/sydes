@@ -58,10 +58,9 @@ Open <http://localhost:5173>, choose **Open example**, press **Start**, then **S
 ## How it works
 
 ```mermaid
-flowchart LR
-  B["Browser<br/>React + three.js"] <-->|"HTTP + WebSocket"| A["Local agent<br/>Fastify"]
-  A --> C["Compiler<br/>design → Compose, nginx, k6"]
-  C --> D["Docker<br/>one private network per design"]
+flowchart TB
+  B["Browser: React + three.js"] <-->|"HTTP and WebSocket"| A["Local agent: Fastify"]
+  A -->|"Compose, nginx and k6 files"| D["Docker: one private network per design"]
   D -->|"counters every 1.5 s, logs"| A
 ```
 
