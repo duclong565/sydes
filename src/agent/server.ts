@@ -6,6 +6,10 @@ import fastifyWebsocket from '@fastify/websocket';
 import type { Graph, LoadConfig, LoadTarget, LoadTargetResolved } from '../compiler/types.js';
 import { compile as compileFn } from '../compiler/index.js';
 import type { Runner } from '../engine/runner.js';
+import { checkBuild, runIdOf } from '../levels/check.js';
+import { judge } from '../levels/judge.js';
+import { LEVELS } from '../levels/levels.js';
+import type { Level } from '../levels/types.js';
 import { MetricsCollector, DockerodeStatsSource, type StatsSource } from '../engine/metrics.js';
 import { RunStore } from './runs.js';
 import { ExperimentController } from '../engine/controller.js';
@@ -90,23 +94,29 @@ export function buildServer(deps: AgentDeps): AgentServer {
     return rec.ending;
   }
 
-  app.post('/api/run', async (req, reply) => {
-    const { graph } = req.body as { graph: Graph };
+  /** Replaces the run of the same name and starts the containers in the background. */
+  async function launch(graph: Graph): Promise<RunRecord | { code: number; body: object }> {
     const result = compile(graph);
-    if (!result.ok) return reply.code(400).send(result);
+    if (!result.ok) return { code: 400, body: result };
     const id = graph.experimentId;
     const prev = runs.get(id);
     if (prev && prev.state !== 'stopped') {
       const downError = await teardown(prev);
-      if (downError) return reply.code(500).send({ ok: false, errors: [{ message: downError }] });
+      if (downError) return { code: 500, body: { ok: false, errors: [{ message: downError }] } };
     }
     await prev?.cleanup;
-    if (runs.get(id) !== prev) return reply.code(409).send({ ok: false, errors: [{ message: 'This design is already being started' }] });
+    if (runs.get(id) !== prev) return { code: 409, body: { ok: false, errors: [{ message: 'This design is already being started' }] } };
     const runDir = controller.writeArtifacts(id, result.output);
     const rec: RunRecord = { id, graph, runDir, state: 'starting', services: [], sampler: new Sampler(deps.runner, collector, { id, graph }) };
     runs.set(rec);
     rec.task = runExperiment(controller, rec, result.output);
-    return reply.code(202).send({ runId: id, state: rec.state });
+    return rec;
+  }
+
+  app.post('/api/run', async (req, reply) => {
+    const rec = await launch((req.body as { graph: Graph }).graph);
+    if ('code' in rec) return reply.code(rec.code).send(rec.body);
+    return reply.code(202).send({ runId: rec.id, state: rec.state });
   });
 
   const loadState = (rec: RunRecord) => ({
@@ -124,7 +134,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
     if (rec.state === 'running') rec.services = await controller.status(runId);
     else if (rec.state === 'starting') rec.services = await controller.status(runId).catch(() => []); // half-written while compose works
-    return { runId, state: rec.state, services: rec.services, error: rec.error, ...loadState(rec) };
+    return { runId, state: rec.state, services: rec.services, error: rec.error, outcome: rec.outcome, ...loadState(rec) };
   });
 
   app.post('/api/stop', async (req, reply) => {
@@ -169,6 +179,29 @@ export function buildServer(deps: AgentDeps): AgentServer {
     return { ...result, startedAt, perNode, perNodeComplete: complete, queues: keptUp(rec.graph, before, during, after) };
   }
 
+  /** Starts one load. `done` is its result, or undefined when it was stopped early. */
+  function startLoad(rec: RunRecord, load: LoadConfig): { done: Promise<LoadResult | undefined> } | { code: number; body: object } {
+    const result = compile(rec.graph, load);
+    if (!result.ok) return { code: 400, body: result };
+    // k6 + loadTargets are emitted together by the compiler; guard on the script and
+    // pass loadTargets (defaulting to []) so neither needs a non-null assertion.
+    const { k6: loadScript, loadTargets } = result.output;
+    if (!loadScript) return { code: 400, body: { error: 'no load entry (needs a service or lb target)' } };
+    rec.stopLoad = false;
+    rec.loadStopped = false;
+    rec.load = { startedAt: Date.now(), durationSec: load.durationSec, targets: load.targets };
+    rec.loadTask = runLoad(rec, loadScript, loadTargets ?? [], load);
+    const done = rec.loadTask.then((r) => {
+      rec.loadStopped = r === undefined;
+      if (r) rec.lastLoad = r;
+      return r;
+    }).finally(() => {
+      rec.load = undefined;
+      rec.loadTask = undefined;
+    });
+    return { done };
+  }
+
   app.post('/api/load/:runId/stop', async (req, reply) => {
     const { runId } = req.params as { runId: string };
     const rec = runs.get(runId);
@@ -193,29 +226,53 @@ export function buildServer(deps: AgentDeps): AgentServer {
     if (!Array.isArray(targets)) {
       return reply.code(400).send({ error: 'targets must be an array' });
     }
-    const result = compile(rec.graph, { durationSec, targets });
-    if (!result.ok) return reply.code(400).send(result);
-    // k6 + loadTargets are emitted together by the compiler; guard on the script and
-    // pass loadTargets (defaulting to []) so neither needs a non-null assertion.
-    const { k6: loadScript, loadTargets } = result.output;
-    if (!loadScript) return reply.code(400).send({ error: 'no load entry (needs a service or lb target)' });
-    rec.stopLoad = false;
-    rec.loadStopped = false;
-    rec.load = { startedAt: Date.now(), durationSec, targets };
-    rec.loadTask = runLoad(rec, loadScript, loadTargets ?? [], { durationSec, targets });
+    const started = startLoad(rec, { durationSec, targets });
+    if ('code' in started) return reply.code(started.code).send(started.body);
     try {
-      const load = await rec.loadTask;
-      rec.loadStopped = load === undefined;
-      if (!load) return { stopped: true };
-      rec.lastLoad = load;
-      return load;
+      return (await started.done) ?? { stopped: true };
     } catch (err) {
       return reply.code(500).send({ error: err instanceof Error ? err.message : String(err) });
-    } finally {
-      rec.load = undefined;
-      rec.loadTask = undefined;
     }
   });
+
+  const levelOf = (req: { params: unknown }): Level | undefined => LEVELS.find((l) => String(l.id) === (req.params as { id: string }).id);
+  const buildOf = (req: { body: unknown }): unknown => (req.body as { build?: unknown } | null)?.build;
+
+  app.get('/api/levels', async () => LEVELS.map(({ solution: _solution, wrong: _wrong, ...level }) => level));
+
+  app.post('/api/levels/:id/check', async (req, reply) => {
+    const level = levelOf(req);
+    if (!level) return reply.code(404).send({ error: 'unknown level' });
+    const checked = checkBuild(level, buildOf(req));
+    return checked.ok ? { ok: true } : checked;
+  });
+
+  /** Starts a build, sends the level's traffic once it is up, and judges. `outcome` in the status says how it went. */
+  app.post('/api/levels/:id/run', async (req, reply) => {
+    const level = levelOf(req);
+    if (!level) return reply.code(404).send({ error: 'unknown level' });
+    const checked = checkBuild(level, buildOf(req));
+    if (!checked.ok) return reply.code(400).send(checked);
+    // One level at a time: another one's containers would take part of the computer.
+    const others = runs.active().filter((r) => LEVELS.some((l) => runIdOf(l) === r.id) && r.id !== runIdOf(level));
+    for (const e of await Promise.all(others.map(teardown))) if (e) return reply.code(500).send({ ok: false, errors: [{ message: e }] });
+    const rec = await launch(checked.graph);
+    if ('code' in rec) return reply.code(rec.code).send(rec.body);
+    rec.levelTask = playLevel(rec, level, checked.load);
+    return reply.code(202).send({ runId: rec.id, state: rec.state });
+  });
+
+  async function playLevel(rec: RunRecord, level: Level, load: LoadConfig): Promise<void> {
+    await rec.task;
+    if (rec.state !== 'running' || rec.ending) return; // did not start, or stopped meanwhile
+    const unclear = (problem: string) => { rec.outcome = { result: 'unclear', avgMs: null, refused: null, problem }; };
+    const started = startLoad(rec, load);
+    if ('code' in started) return unclear(JSON.stringify(started.body));
+    try {
+      const result = await started.done;
+      if (result) rec.outcome = judge(level, result);
+    } catch (err) { unclear(err instanceof Error ? err.message : String(err)); }
+  }
 
   app.register(async (fastify) => {
     fastify.get('/api/metrics/:runId', { websocket: true }, (socket, req) => {

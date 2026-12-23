@@ -5,6 +5,7 @@ import type { LoadTarget } from '../compiler/types.js';
 import type { QueueResult } from './backlog.js';
 import type { NodeTiming } from './node-timing.js';
 import type { Sampler } from './sampler.js';
+import type { Outcome } from '../levels/types.js';
 
 export type RunState = 'starting' | 'running' | 'error' | 'stopped';
 
@@ -31,5 +32,7 @@ export interface RunRecord {
   loadStopped?: boolean;    // the latest load was stopped early
   sampler: Sampler;
   ending?: Promise<string | undefined>;  // teardown in progress
+  outcome?: Outcome;        // a level run: how it ended
+  levelTask?: Promise<void>; // its load and verdict (await in tests)
   cleanup?: Promise<unknown>; // second teardown, for a stack that was still coming up
 }
