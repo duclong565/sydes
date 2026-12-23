@@ -58,7 +58,7 @@ select.btn { max-width: 170px; }
 .labels button { position: absolute; left: 0; top: 0; border: 0; background: none; padding: 0 4px; pointer-events: none; display: grid; justify-items: center; white-space: nowrap; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 4px var(--paper), 0 0 5px var(--paper); }
 .labels b { font-weight: 750; font-size: 16px; line-height: 20px; }
 .labels span { font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
-.labels .small:not(.live) span, .labels .small.live b { height: 0; visibility: hidden; }
+.labels .small:not(.live) span, .labels .small.live b { height: 0; overflow: hidden; opacity: 0; }
 .say { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); padding: 7px 14px; background: var(--panel); border: var(--line); text-align: center; pointer-events: none; }
 .say[data-problem] { background: var(--coral); }
 .missing { position: absolute; inset: 0; display: grid; place-content: center; padding: 15%; text-align: center; font-size: 18px; }
