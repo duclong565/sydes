@@ -1,4 +1,5 @@
-import type { Graph } from './store.js';
+import type { Graph, LoadTarget } from './design.js';
+import type { Reading } from './live.js';
 
 export interface GraphLike {
   experimentId: string;
@@ -18,23 +19,24 @@ export interface ServiceRow {
   health?: string;
 }
 
-export interface RunStatus {
+export type RunState = 'starting' | 'running' | 'error' | 'stopped';
+/** The load that is running right now. */
+export interface ActiveLoad { startedAt: number; durationSec: number; targets: LoadTarget[] }
+interface LoadStatus { lastLoad?: LoadResult; load?: ActiveLoad; loadInFlight?: boolean; loadStopped?: boolean }
+export interface RunStatus extends LoadStatus {
   runId: string;
-  state: 'starting' | 'running' | 'error' | 'stopped';
+  state: RunState;
   services: ServiceRow[];
   error?: string;
-  lastLoad?: K6Result;
-  loadInFlight?: boolean;
 }
-
-export interface ActiveRun {
+export interface ActiveRun extends LoadStatus {
   runId: string;
-  state: RunStatus['state'];
+  state: RunState;
   error?: string;
   graph: Graph;
-  lastLoad?: K6Result;
-  loadInFlight: boolean;
 }
+export interface LogEntry { nodeId: string; at: string; text: string; error: boolean }
+export type Frame = Reading[];
 
 export interface TargetResult {
   slug: string;
@@ -49,19 +51,24 @@ export interface TargetResult {
   latencyMaxMs: number;
   saturated: boolean;
 }
-export interface NodeTiming { nodeId: string; requests: number; avgMs: number; ownMs: number }
+export interface NodeTiming {
+  nodeId: string; requests: number; avgMs: number; ownMs: number;
+  ok: number; failedOwn: number; failedCall: number; failedPublish: number;
+}
 export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean }
-export interface K6Result {
+export interface LoadResult {
+  startedAt: number; // tells two loads apart
   perTarget: TargetResult[];
   total: { requests: number; targetRps: number; achievedRps: number; dropped: number; droppedRps: number; errorRate: number };
-  perNode?: NodeTiming[];
-  perNodeComplete?: boolean; // false: a service could not be read, so nobody may be called the slowest
-  queues?: QueueResult[];
+  perNode: NodeTiming[];
+  perNodeComplete: boolean; // false: a service could not be read, so nobody may be called the slowest
+  queues?: QueueResult[];   // absent: the workers could not be checked
 }
-export type LoadResult = K6Result | { stopped: true } | { error?: string; ok?: false; errors?: unknown[] };
+export type LoadReply = LoadResult | { stopped: true } | { error?: string; ok?: false; errors?: Problem[] };
 
-export type CompileResult = { ok: true; output: { compose: string } } | { ok: false; errors: unknown[] };
-export type RunResult = { runId: string; state: string } | { ok: false; errors: unknown[] };
+export interface Problem { nodeId?: string; message: string }
+export type CompileResult = { ok: true; output: { compose: string } } | { ok: false; errors: Problem[] };
+export type RunResult = { runId: string; state: string } | { ok: false; errors: Problem[] };
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
@@ -92,7 +99,9 @@ export const api = {
   status: (runId: string) => jsonFetch<RunStatus>(`/api/status/${runId}`),
   stop: (runId: string) =>
     jsonFetch<{ runId: string; state: string; error?: string }>('/api/stop', { method: 'POST', body: JSON.stringify({ runId }) }),
-  logs: (runId: string) => jsonFetch<{ runId: string; lines: string }>(`/api/logs/${runId}`),
-  load: (runId: string, durationSec: number, targets: { nodeId: string; rate: number; bodyKb?: number }[]) =>
-    jsonFetch<LoadResult>(`/api/load/${runId}`, { method: 'POST', body: JSON.stringify({ durationSec, targets }) }),
+  logs: (runId: string) => jsonFetch<{ runId: string; entries: LogEntry[] }>(`/api/logs/${runId}`),
+  load: (runId: string, durationSec: number, targets: LoadTarget[]) =>
+    jsonFetch<LoadReply>(`/api/load/${runId}`, { method: 'POST', body: JSON.stringify({ durationSec, targets }) }),
+  stopLoad: (runId: string) =>
+    jsonFetch<{ stopped?: true; error?: string }>(`/api/load/${runId}/stop`, { method: 'POST', body: '{}' }),
 };

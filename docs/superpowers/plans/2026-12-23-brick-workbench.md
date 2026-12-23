@@ -29,6 +29,17 @@
 - The live socket drops mid-run: it reconnects, the chart shows a gap, rates are not computed across the gap from a restarted container.
 - A slow machine or hidden tab: a frame step is capped, so parts do not jump.
 
+## Added after the supervisor's check of this plan
+
+- A 1 s tick drives staleness: old values become null, the chart gets a gap, `Flow` is cleared.
+- The agent puts `startedAt` in every load result; `last` moves to `previous` only when it changes.
+- A result is kept with the graph it was measured on (`{result, graph}`); "Before your changes" and the lock on sending after a change stay.
+- Part ids are random and never reused. Live numbers show only when the board is the running design (same `experimentId`) and id and type match `runGraph`.
+- `flow(runGraph, readings, loadTargets)` turns rates into cable rates: service → service = finished − failedOwn, service → Kafka = ok. Unknown means no cubes. Generator cables use the active load's `targets`; the generator counts as another caller for LB totals.
+- The status poll retries after a failed request; lamps are unknown meanwhile. `mark()` clears `readings`.
+- Also in Task 5: CPU/RAM under "More" with its sentence, the slow-motion note, board size buttons, arrow keys, notice for unreadable saved data.
+- `web/` gets a `typecheck` script. Tailwind also leaves `vite.config.ts` and `index.css`.
+
 ## Files
 
 | File | Holds |
@@ -55,7 +66,7 @@ layout(nodes, edges): { places; board }; fits(d, id, x, z): boolean; freeSpot(d,
 store: design, selected, edit(change, mergeKey?), undo(), redo(), open(design), select(id)
 ```
 
-- [ ] Tests first: `layout` puts service → kafka → worker → db in increasing columns with a one-cell gap, LB children stacked, no overlap for every example and for a 12-part graph with a loop; `connect` with Kafka → worker stores `worker→kafka`; generator connect sets 100 and cut clears rate and body; a second downstream service is refused with a sentence; service → db refused but listed as `dead` when present; `toGraph(name 'My Shop')` gives `my-shop`; v1 data keeps nodes and edges and gets places; damaged data gives null; undo/redo covers parts, cables, settings, board; edits with the same key within 1 s undo as one; saved state is version 2.
+- [ ] Tests first: `layout` puts service → kafka → worker → db in increasing columns with a one-cell gap, LB children stacked, no overlap for every example and for a 12-part graph with a loop; `connect` with Kafka → worker stores `worker→kafka`; generator connect sets 100 and cut clears rate and body; only the kinds of parts are checked while drawing (how many cables a part may have stays the compiler's rule); service → db refused but listed as `dead` when present; `toGraph(name 'My Shop')` gives `my-shop`; v1 data keeps nodes and edges and gets places; damaged data gives null; undo/redo covers parts, cables, settings, board; edits with the same key within 1 s undo as one; saved state is version 2.
 - [ ] Implement, tests green, commit.
 
 ### Task 2: Numbers (`live.ts`, `live-store.ts`, `verdict.ts`)

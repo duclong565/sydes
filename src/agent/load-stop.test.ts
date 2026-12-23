@@ -18,6 +18,7 @@ class Docker implements Runner {
   holdRead?: Promise<void>;
   holdUp?: Promise<void>;
   holdDown?: Promise<void>;
+  ps = '[]';
   private exit?: (code: number) => void;
   private runDir = '';
   async run(argv: string[]) {
@@ -28,7 +29,7 @@ class Docker implements Runner {
     if (k === 'down') await this.holdDown;
     if (k === 'kill') { this.exit?.(137); return OK; }
     if (k === 'down' && this.downFails) return { ...OK, code: 1, stderr: 'docker is not responding' };
-    if (k !== 'k6') return argv.includes('ps') ? { ...OK, stdout: '[]' } : OK;
+    if (k !== 'k6') return argv.includes('ps') ? { ...OK, stdout: this.ps } : OK;
     this.runDir = argv[argv.indexOf('-v') + 1]!.replace(/:\/sds$/, '');
     const code = await new Promise<number>((r) => { this.exit = r; });
     this.exit = undefined;
@@ -88,7 +89,7 @@ describe('stopping a load', () => {
     const pending = load();
     await until(() => docker.k6Running);
     docker.finish();
-    expect((await pending).json()).toMatchObject({ perNodeComplete: true });
+    expect((await pending).json()).toMatchObject({ perNodeComplete: true, startedAt: expect.any(Number) });
     expect((await status()).loadStopped).toBe(false);
   });
 
@@ -104,6 +105,19 @@ describe('stopping a load', () => {
 });
 
 describe('starting and stopping a run', () => {
+  it('shows which containers are up while the rest are still starting', async () => {
+    const { docker, runs, post, status } = await running();
+    let release = () => {};
+    docker.holdUp = new Promise((r) => { release = r; });
+    docker.ps = '[{"Name":"sds-saga-order-service-1","State":"running","Health":"healthy"}]';
+    await post('/api/run', { graph: saga });
+    expect(await status()).toMatchObject({ state: 'starting', services: [{ name: 'sds-saga-order-service-1', health: 'healthy' }] });
+    docker.ps = 'not json';
+    expect(await status()).toMatchObject({ state: 'starting', services: [] });
+    release();
+    await runs.get('saga')!.task;
+  });
+
   it('removes the containers again when Docker was still creating them', async () => {
     const { docker, runs, post } = await running();
     let release = () => {};

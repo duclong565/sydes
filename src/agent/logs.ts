@@ -22,6 +22,3 @@ export function parseLogs(stdout: string, graph: Graph): LogEntry[] {
     })
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
-
-/** The same output as plain text for the old log view, without the timestamps. */
-export const withoutTimestamps = (stdout: string): string => stdout.replace(/^(\S+\s+\| )\d{4}-\d\d-\d\dT\S+ ?/gm, '$1');

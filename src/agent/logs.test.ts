@@ -8,7 +8,7 @@ import type { Graph } from '../compiler/types.js';
 
 class FakeRunner implements Runner {
   async run(argv: string[]): Promise<RunResult> {
-    if (argv.includes('logs')) return { code: 0, stdout: 'payment-worker | consumed 1\n', stderr: '' };
+    if (argv.includes('logs')) return { code: 0, stdout: 'payment-worker-1  | 2026-12-23T08:06:41.1Z worker ready\n', stderr: '' };
     if (argv.includes('inspect')) return { code: 0, stdout: '', stderr: '' };
     if (argv.includes('ps')) return { code: 0, stdout: '[]', stderr: '' };
     return { code: 0, stdout: '', stderr: '' };
@@ -26,14 +26,14 @@ const sagaGraph: Graph = {
 };
 
 describe('GET /api/logs/:runId', () => {
-  it('returns logs lines for a known run', async () => {
+  it('returns log entries for a known run', async () => {
     const runRoot = mkdtempSync(join(tmpdir(), 'sds-logs-'));
     const { app } = buildServer({ runner: new FakeRunner(), runRoot });
     try {
       await app.inject({ method: 'POST', url: '/api/run', payload: { graph: sagaGraph } });
       const res = await app.inject({ method: 'GET', url: '/api/logs/saga' });
       expect(res.statusCode).toBe(200);
-      expect(res.json()).toMatchObject({ runId: 'saga', lines: 'payment-worker | consumed 1\n' });
+      expect(res.json()).toMatchObject({ runId: 'saga', entries: [{ nodeId: expect.any(String), text: 'worker ready', error: false }] });
     } finally {
       rmSync(runRoot, { recursive: true, force: true });
     }

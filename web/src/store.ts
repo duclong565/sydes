@@ -1,154 +1,140 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
-  applyNodeChanges,
-  applyEdgeChanges,
-  addEdge,
-  type Node,
-  type Edge,
-  type NodeChange,
-  type EdgeChange,
-  type Connection,
-} from '@xyflow/react';
+  BOARD, GEN, KIND_NAME, connect, cut, emptyDesign, fits, freeSpot, kindOf, readSaved, setConfig, smallest,
+  type Design, type Graph, type NodeConfig, type NodeType, type Place,
+} from './design.js';
+import { slugify } from './slug.js';
 
-export type NodeType = 'service' | 'kafka' | 'worker' | 'db' | 'lb';
-export interface NodeConfig { latencyMs?: number; errorRate?: number; partitions?: number; loadRate?: number; msPerKb?: number; loadBodyKb?: number }
-
-// Index signature satisfies @xyflow/react's `Node<T extends Record<string, unknown>>` constraint.
-export interface SdsNodeData extends Record<string, unknown> {
-  type: NodeType;
-  label: string;
-  config?: NodeConfig;
-}
-export type AppNode = Node<SdsNodeData>;
-
-export interface GraphNode { id: string; type: NodeType; label: string; config?: NodeConfig }
-export interface GraphEdge { source: string; target: string }
-export interface Graph { experimentId: string; nodes: GraphNode[]; edges: GraphEdge[] }
-
-const TYPE_LABEL: Record<NodeType, string> = {
-  service: 'Service', kafka: 'Kafka', worker: 'Worker', db: 'DB', lb: 'LB',
+const START: Record<NodeType, NodeConfig | undefined> = {
+  service: { latencyMs: 20, errorRate: 0 }, worker: { latencyMs: 2, errorRate: 0 }, kafka: { partitions: 1 }, db: undefined, lb: undefined,
 };
+const HISTORY = 60;
 
-// Derived from the canvas, so ids stay unique after a reload restores saved nodes.
-const nextId = (nodes: AppNode[]): string =>
-  `n${Math.max(0, ...nodes.map((n) => Number(/^n(\d+)$/.exec(n.id)?.[1] ?? 0))) + 1}`;
-
-const toNodes = (graph: Graph, placed: AppNode[] = []): AppNode[] =>
-  graph.nodes.map((gn, i) => ({
-    id: gn.id,
-    type: 'sds',
-    position: placed.find((n) => n.id === gn.id)?.position ?? { x: 60 + i * 200, y: 120 + (i % 2) * 130 },
-    data: { type: gn.type, label: gn.label, ...(gn.config ? { config: gn.config } : {}) },
-  }));
-const toEdges = (graph: Graph): Edge[] => graph.edges.map((e, i) => ({ id: `e${i}`, source: e.source, target: e.target }));
-
-interface GraphState {
-  experimentId: string;
-  nodes: AppNode[];
-  edges: Edge[];
-  selectedId: string | null;
-  setExperimentId(id: string): void;
-  addNode(type: NodeType): void;
-  updateNode(id: string, patch: Partial<SdsNodeData>): void;
-  removeNode(id: string): void;
-  setSelected(id: string | null): void;
-  onNodesChange(changes: NodeChange[]): void;
-  onEdgesChange(changes: EdgeChange[]): void;
-  onConnect(conn: Connection): void;
-  loadExample(graph: Graph): void;
-  /** Puts the canvas back to `graph`, leaving nodes that are still there where they are. */
-  restoreGraph(graph: Graph): void;
-  toGraph(): Graph;
+interface DesignState {
+  design: Design;
+  selected: string | null; // a part or a cable
+  past: Design[];
+  future: Design[];
+  unreadable: boolean; // the drawing saved earlier could not be opened
+  /** Every change goes through here. Changes with the same key in quick succession undo as one. */
+  edit(change: (d: Design) => Design, key?: string): void;
+  undo(): void;
+  redo(): void;
+  select(id: string | null): void;
+  open(design: Design): void;
+  /** Back to what is running. Traffic settings and places are not part of a run, so they stay. */
+  restore(running: Graph): void;
+  add(type: NodeType, at?: Place): void;
+  remove(id: string): void;
+  move(id: string, x: number, z: number): void;
+  rename(id: string, label: string): void;
+  config(id: string, patch: NodeConfig): void;
+  connect(from: string, to: string): void;
+  cut(cableId: string): void;
+  resize(w: number, h: number): void;
 }
 
-export const useGraphStore = create<GraphState>()(persist((set, get) => ({
-  experimentId: 'untitled',
-  nodes: [],
-  edges: [],
-  selectedId: null,
+/** Places `id` near the front of the board, which grows when it is full. */
+function place(d: Design, id: string, type: NodeType): Design {
+  for (let board = d.board; ; board = board.w < BOARD.maxW ? { ...board, w: board.w + 4 } : { ...board, h: board.h + 4 }) {
+    const at = freeSpot({ ...d, board }, type);
+    if (at) return { ...d, board, places: { ...d.places, [id]: at } };
+  }
+}
 
-  setExperimentId: (id) => set({ experimentId: id }),
+let markUnreadable = () => {};
 
-  addNode: (type) =>
-    set((s) => {
-      const count = s.nodes.filter((n) => n.data.type === type).length + 1;
-      const i = s.nodes.length;
-      const node: AppNode = {
-        id: nextId(s.nodes),
-        type: 'sds',
-        position: { x: 80 + (i % 5) * 48, y: 80 + (i % 5) * 48 },
-        data: {
-          type,
-          label: `${TYPE_LABEL[type]} ${count}`,
-          ...(type === 'service'
-            ? { config: { latencyMs: 0, errorRate: 0 } }
-            : type === 'kafka'
-            ? { config: { partitions: 1 } }
-            : {}),
-        },
-      };
-      return { nodes: [...s.nodes, node] };
-    }),
-
-  updateNode: (id, patch) =>
-    set((s) => ({
-      nodes: s.nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n)),
-    })),
-
-  removeNode: (id) =>
-    set((s) => ({
-      nodes: s.nodes.filter((n) => n.id !== id),
-      edges: s.edges.filter((e) => e.source !== id && e.target !== id),
-      selectedId: s.selectedId === id ? null : s.selectedId,
-    })),
-
-  setSelected: (id) => set({ selectedId: id }),
-
-  onNodesChange: (changes) => set((s) => ({ nodes: applyNodeChanges(changes, s.nodes) as AppNode[] })),
-  onEdgesChange: (changes) => set((s) => ({ edges: applyEdgeChanges(changes, s.edges) })),
-  onConnect: (conn) =>
-    set((s) => {
-      // A service/worker ↔ kafka edge always means "declare against the topic" (publish /
-      // subscribe) with kafka as the target. The data appears to flow kafka → consumer, so
-      // users naturally drag it backwards; auto-orient so kafka is the target either way.
-      const typeOf = (id: string | null) => s.nodes.find((n) => n.id === id)?.data.type;
-      let c = conn;
-      if (typeOf(conn.source) === 'kafka' && (typeOf(conn.target) === 'worker' || typeOf(conn.target) === 'service')) {
-        c = { ...conn, source: conn.target, target: conn.source };
-      }
-      return { edges: addEdge(c, s.edges) };
-    }),
-
-  loadExample: (graph) =>
-    set({ experimentId: graph.experimentId, selectedId: null, nodes: toNodes(graph), edges: toEdges(graph) }),
-  restoreGraph: (graph) =>
-    set((s) => ({ experimentId: graph.experimentId, selectedId: null, nodes: toNodes(graph, s.nodes), edges: toEdges(graph) })),
-
-  toGraph: () => {
+export const useDesign = create<DesignState>()(persist((set, get) => {
+  markUnreadable = () => set({ unreadable: true });
+  let last = { key: '', at: 0 };
+  const edit: DesignState['edit'] = (change, key = '') => {
+    const { design, past } = get();
+    const next = change(design);
+    if (next === design) return;
+    const merge = key !== '' && key === last.key && Date.now() - last.at < 1000;
+    last = { key, at: Date.now() };
+    set({ design: next, future: [], ...(merge ? {} : { past: [...past, design].slice(-HISTORY) }) });
+  };
+  const travel = (from: 'past' | 'future', to: 'past' | 'future') => {
     const s = get();
-    return {
-      experimentId: s.experimentId,
-      nodes: s.nodes.map((n) => ({
-        id: n.id,
-        type: n.data.type,
-        label: n.data.label,
-        ...(n.data.config ? { config: n.data.config } : {}),
-      })),
-      edges: s.edges.map((e) => ({ source: e.source, target: e.target })),
-    };
-  },
-}), {
+    const design = s[from].at(-1);
+    if (!design) return;
+    last = { key: '', at: 0 };
+    const alive = s.selected && (s.selected === GEN || design.nodes.some((n) => n.id === s.selected));
+    set({ design, [from]: s[from].slice(0, -1), [to]: [...s[to], s.design], selected: alive ? s.selected : null } as Partial<DesignState>);
+  };
+  return {
+    design: emptyDesign(),
+    selected: null,
+    past: [],
+    future: [],
+    unreadable: false,
+    edit,
+    undo: () => travel('past', 'future'),
+    redo: () => travel('future', 'past'),
+    select: (selected) => set({ selected }),
+    open: (design) => { edit(() => design); set({ selected: null }); },
+    restore: (running) => {
+      edit((d) => {
+        const load = (id: string) => {
+          const now = d.nodes.find((n) => n.id === id);
+          return now && { loadRate: now.config?.loadRate, loadBodyKb: now.config?.loadBodyKb };
+        };
+        let next: Design = { ...d, name: slugify(d.name) === running.experimentId ? d.name : running.experimentId, nodes: running.nodes, edges: running.edges, places: { [GEN]: d.places[GEN]! } };
+        for (const n of running.nodes) {
+          const p = d.places[n.id];
+          next = p ? { ...next, places: { ...next.places, [n.id]: p } } : next;
+          const kept = load(n.id);
+          if (kept) next = setConfig(next, n.id, kept);
+        }
+        for (const n of running.nodes) if (!next.places[n.id]) next = place(next, n.id, n.type);
+        return next;
+      });
+      set({ selected: null });
+    },
+    add: (type, at) => {
+      const { nodes } = get().design;
+      // Random, not counted: a removed part's number would come back with its live numbers and history.
+      const id = `n${Math.random().toString(36).slice(2, 10)}`;
+      const used = new Set(nodes.map((n) => slugify(n.label)));
+      let k = 1;
+      while (used.has(slugify(`${KIND_NAME[type]} ${k}`))) k += 1;
+      const config = START[type];
+      edit((d) => {
+        const next = { ...d, nodes: [...d.nodes, { id, type, label: `${KIND_NAME[type]} ${k}`, ...(config ? { config } : {}) }] };
+        return at ? { ...next, places: { ...d.places, [id]: at } } : place(next, id, type);
+      });
+      set({ selected: id });
+    },
+    remove: (id) => {
+      if (id === GEN) return;
+      edit((d) => {
+        const { [id]: _gone, ...places } = d.places;
+        return { ...d, nodes: d.nodes.filter((n) => n.id !== id), edges: d.edges.filter((e) => e.source !== id && e.target !== id), places };
+      });
+      set({ selected: null });
+    },
+    move: (id, x, z) => edit((d) => (kindOf(d, id) && fits(d, id, x, z) ? { ...d, places: { ...d.places, [id]: { x, z } } } : d)),
+    rename: (id, label) => edit((d) => ({ ...d, nodes: d.nodes.map((n) => (n.id === id ? { ...n, label } : n)) }), `name ${id}`),
+    config: (id, patch) => edit((d) => setConfig(d, id, patch), `${Object.keys(patch).join()} ${id}`),
+    connect: (from, to) => edit((d) => connect(d, from, to)),
+    cut: (cableId) => { edit((d) => cut(d, cableId)); set({ selected: null }); },
+    resize: (w, h) => edit((d) => {
+      const least = smallest(d);
+      const board = { w: Math.max(least.w, Math.min(BOARD.maxW, Math.round(w))), h: Math.max(least.h, Math.min(BOARD.maxH, Math.round(h))) };
+      return board.w === d.board.w && board.h === d.board.h ? d : { ...d, board };
+    }, 'board'),
+  };
+}, {
   name: 'sydes-graph',
-  version: 1,
-  partialize: (s) => ({
-    experimentId: s.experimentId,
-    nodes: s.nodes.map(({ id, type, position, data }) => ({ id, type, position, data })),
-    edges: s.edges.map(({ id, source, target }) => ({ id, source, target })),
-  }),
-  // Saved data can be damaged or hand-edited; an empty canvas beats a page that cannot render.
+  version: 2,
+  partialize: ({ design }) => ({ design }),
+  migrate: (state, version) => ({ design: readSaved({ version, state }) }),
   merge: (saved, current) => {
-    const s = saved as Partial<GraphState> | undefined;
-    return Array.isArray(s?.nodes) && Array.isArray(s.edges) ? { ...current, ...s } : current;
+    if (saved === undefined) return current;
+    const design = readSaved({ version: 2, state: saved });
+    return design ? { ...current, design, unreadable: false } : { ...current, unreadable: true };
   },
+  onRehydrateStorage: () => (_state, error) => { if (error) markUnreadable(); },
 }));

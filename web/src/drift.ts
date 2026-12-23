@@ -1,4 +1,4 @@
-import type { Graph, NodeConfig } from './store.js';
+import type { Graph, NodeConfig } from './design.js';
 
 const DEFAULTS: NodeConfig = { latencyMs: 0, errorRate: 0, msPerKb: 0, partitions: 1 };
 

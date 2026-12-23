@@ -9,6 +9,7 @@ import type { Sampler } from './sampler.js';
 export type RunState = 'starting' | 'running' | 'error' | 'stopped';
 
 export type LoadResult = K6Result & {
+  startedAt: number;
   perNode: NodeTiming[];
   perNodeComplete: boolean; // false: some service could not be read, so nobody may be called the slowest
   queues?: QueueResult[];   // absent: could not be measured

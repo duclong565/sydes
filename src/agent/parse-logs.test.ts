@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseLogs, withoutTimestamps } from './logs.js';
+import { parseLogs } from './logs.js';
 import { saga } from './test-kit.js';
 import type { Graph } from '../compiler/types.js';
 
@@ -29,8 +29,5 @@ describe('parseLogs', () => {
       ['l', false, '[notice] 1#1: start worker processes'],
       ['p', true, 'error: 3 database writes failed in the last second (boom)'],
     ]);
-  });
-  it('keeps the plain text view as it was', () => {
-    expect(withoutTimestamps(raw)).toContain('order-service-1   | 2026/12/23 08:06:41 microservice listening on :8080');
   });
 });

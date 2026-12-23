@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { hasDrifted } from './drift.js';
-import type { Graph, NodeConfig } from './store.js';
+import type { Graph, NodeConfig } from './design.js';
 
 const graph = (): Graph => ({
   experimentId: 'saga',
