@@ -31,7 +31,12 @@ export function startBoard(level: Level): Design {
   const edges = wires.filter((c) => c.from !== GEN).map((c) => (brickOf(level, c.from)?.type === 'kafka' ? { source: c.to, target: c.from } : { source: c.from, target: c.to }));
   const { places, board } = layout(nodes, edges);
   const least = level.bricks.reduce((s, b) => s + b.count, 0) > 8 ? { w: 20, h: 13 } : { w: 16, h: 10 };
-  return { name: level.title, nodes, edges, places, board: { w: Math.max(least.w, board.w), h: Math.max(least.h, board.h) }, goal: level.goalMs };
+  const size = { w: Math.max(least.w, board.w), h: Math.max(least.h, board.h) };
+  // The traffic in the middle row leaves room for parts that stand above and below each other.
+  const dz = Math.floor((size.h - 2) / 2) - places[GEN]!.z;
+  const middle = Object.fromEntries(Object.entries(places).map(([id, p]) => [id, { x: p.x, z: p.z + dz }]));
+  const inside = Object.values(middle).every((p) => p.z >= 0 && p.z + 2 <= size.h);
+  return { name: level.title, nodes, edges, places: inside ? middle : places, board: size, goal: level.goalMs };
 }
 
 /** A board kept from an earlier visit, with today's settings. A brick the level no longer has means starting over. */

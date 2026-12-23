@@ -18,6 +18,13 @@ describe('a level board', () => {
     expect(put(level, d, desk)).toBe(d);
     expect(put(level, without(d, 'desk-1'), desk).nodes.at(-1)!.id).toBe('desk-1');
   });
+  it('puts parts that share work in one column, not behind each other', () => {
+    const three = { ...level, bricks: [lb, { ...desk, count: 3 }] };
+    const d = put(three, put(three, put(three, put(three, startBoard(three), lb), three.bricks[1]!), three.bricks[1]!), three.bricks[1]!);
+    const at = ['desk-1', 'desk-2', 'desk-3'].map((id) => d.places[id]!);
+    expect(new Set(at.map((p) => p.x)).size).toBe(1);
+    expect(at.map((p) => p.z).sort()).toEqual([0, 4, 8]);
+  });
   it('sends only bricks and cables, in an order that does not depend on how it was built', () => {
     const one = wire(level, wire(level, wire(level, add(), GEN, 'lb-1'), 'lb-1', 'desk-1'), 'lb-1', 'desk-2');
     const two = wire(level, wire(level, wire(level, add(), 'lb-1', 'desk-2'), 'lb-1', 'desk-1'), GEN, 'lb-1');
