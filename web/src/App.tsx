@@ -136,6 +136,7 @@ export function App() {
   }
   async function stopRun(id: string) {
     const r = await api.stop(id);
+    if (r.error === 'unknown runId') throw new Error(`The agent restarted and no longer tracks this run. Run "${id}" again, then press Stop to remove its containers.`);
     if (r.state !== 'stopped') throw new Error(`Could not stop ${id}: ${r.error ?? 'unknown reason'}`);
   }
   async function onRun() {
@@ -162,7 +163,7 @@ export function App() {
         setLastLoad(null);
         setDrawerTab('status');
         setDrawerOpen(true);
-      } else setError(`Compile failed: ${errorText(r.errors)}`);
+      } else setError(`Could not run: ${errorText(r.errors)}`);
     } catch (e) { setError(String(e)); }
     finally { setLaunching(false); }
   }

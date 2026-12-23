@@ -133,4 +133,25 @@ describe('POST /api/run + status + stop', () => {
       rmSync(runRoot, { recursive: true, force: true });
     }
   });
+
+  it('reports a failed teardown instead of calling the run stopped, and does not start over it', async () => {
+    const runner: Runner = {
+      run: async (argv) => (argv.includes('down') ? { code: 1, stdout: '', stderr: 'docker is not responding' } : new FakeRunner().run(argv)),
+    };
+    const runRoot = mkdtempSync(join(tmpdir(), 'sds-agent-'));
+    const { app, runs } = buildServer({ runner, runRoot });
+    try {
+      await app.inject({ method: 'POST', url: '/api/run', payload: { graph: sagaGraph } });
+      await runs.get('saga')!.task;
+      const stop = await app.inject({ method: 'POST', url: '/api/stop', payload: { runId: 'saga' } });
+      expect(stop.statusCode).toBe(500);
+      expect(stop.json().error).toContain('docker is not responding');
+      const again = await app.inject({ method: 'POST', url: '/api/run', payload: { graph: sagaGraph } });
+      expect(again.statusCode).toBe(500);
+      expect(again.json().errors[0].message).toContain('docker is not responding');
+      expect((await app.inject({ method: 'GET', url: '/api/runs' })).json()).toMatchObject([{ runId: 'saga', state: 'running' }]);
+    } finally {
+      rmSync(runRoot, { recursive: true, force: true });
+    }
+  });
 });

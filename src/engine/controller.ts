@@ -56,9 +56,10 @@ export class ExperimentController {
     }
   }
 
-  /** Tears down the stack and its volumes. Idempotent. */
-  async down(id: string): Promise<void> {
-    await this.runner.run([...this.baseArgs(id), 'down', '-v', '--remove-orphans']);
+  /** Tears down the stack and its volumes. Idempotent. Returns the error text if Docker could not. */
+  async down(id: string): Promise<string | undefined> {
+    const r = await this.runner.run([...this.baseArgs(id), 'down', '-v', '--remove-orphans']);
+    return r.code === 0 ? undefined : `docker compose down failed (exit ${r.code}): ${r.stderr.trim()}`;
   }
 
   /** Returns recent container logs for the experiment (best-effort; empty if none). */

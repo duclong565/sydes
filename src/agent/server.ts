@@ -61,7 +61,8 @@ export function buildServer(deps: AgentDeps): AgentServer {
     const result = compile(graph, load);
     if (!result.ok) return reply.code(400).send(result);
     const id = graph.experimentId;
-    if (runs.has(id)) await controller.down(id);
+    const downError = runs.has(id) ? await controller.down(id) : undefined;
+    if (downError) return reply.code(500).send({ ok: false, errors: [{ message: downError }] });
     const runDir = controller.writeArtifacts(id, result.output);
     const rec: RunRecord = { id, graph, runDir, state: 'starting', services: [] };
     runs.set(rec);
@@ -86,7 +87,8 @@ export function buildServer(deps: AgentDeps): AgentServer {
     const { runId } = req.body as { runId: string };
     const rec = runs.get(runId);
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
-    await controller.down(runId);
+    const downError = await controller.down(runId);
+    if (downError) return reply.code(500).send({ error: downError });
     rec.state = 'stopped';
     return { runId, state: rec.state };
   });

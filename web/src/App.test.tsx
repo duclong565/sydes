@@ -426,4 +426,10 @@ describe('App when the drawing no longer matches the run', () => {
     latency(500);
     expect(screen.getByText('Before your changes')).toBeInTheDocument();
   });
+
+  it('explains how to clean up when the agent restarted and forgot the run', async () => {
+    await running({ '/api/stop': { error: 'unknown runId' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    await waitFor(() => expect(screen.getByText(/Run "saga" again, then press Stop/)).toBeInTheDocument());
+  });
 });
