@@ -45,7 +45,7 @@ function beside(level: Level, d: Design, b: Brick): Place | undefined {
   const last = d.nodes.at(-1);
   const at = last && d.places[last.id];
   if (!at || last.type !== b.type || !(keyOf(last.id) === b.key || b.type === 'worker' || (!level.must && d.nodes.some((n) => n.type === 'lb')))) return undefined;
-  return [3, -3, 6, -6].map((dz) => ({ x: at.x, z: at.z + dz })).find((p) => fits(d, '', p.x, p.z, b.type, 1));
+  return [4, -4, 8, -8, 3, -3].map((dz) => ({ x: at.x, z: at.z + dz })).find((p) => fits(d, '', p.x, p.z, b.type, 1));
 }
 
 export function put(level: Level, d: Design, b: Brick, at?: Place): Design {

@@ -127,13 +127,13 @@ Mục 1 dùng được luôn trong chế độ lắp tự do.
 
 ## 5. Dữ liệu và chấm điểm
 
-- Mỗi level là một file trong `levels/`. `GET /api/levels` trả về mọi thứ trừ lời giải và danh sách cách sai.
+- Level là dữ liệu TypeScript trong `src/levels/` (`levels.ts` và `level-NN.ts`), không phải JSON: trình biên dịch bắt được lỗi gõ sai. `GET /api/levels` trả về mọi thứ trừ lời giải và danh sách cách sai.
 - Trình duyệt chỉ gửi id level, gạch đã dùng và dây nối. Agent dựng lại graph từ file của nó, nên sửa số ở trình duyệt không có tác dụng.
 - Một hàm thuần trong agent trả `passed`, `failed` hoặc `unclear`. Thiếu số đo thì `unclear`: lần chạy không tính, không báo trượt.
 - **Chống trượt oan:** quá tải thật làm giây nào cũng có request bị từ chối (đo được 23–28 mỗi giây, đều đặn). Máy khựng thì dồn vào một lúc. Nếu lỗi hoặc chậm chỉ nằm trong dưới nửa số giây thì kết quả là `unclear`, kèm câu "Your computer was too busy to measure this fairly. This run does not count."
 - Điều kiện: trung bình thời gian của request được trả lời, tối đa 1% bị từ chối, worker theo kịp, và **việc bắt buộc có thật sự được làm** (đếm số event mỗi loại worker đã xử lý). Mỗi level ghi danh sách khối bắt buộc; trước khi chạy, agent kiểm mọi đường đi từ nguồn tải, kể cả từng nhánh sau balancer. Hai điều này chặn mẹo bỏ bớt khối chậm.
 - Lần chạy của level có id `lv_<số>`, không thể trùng tên bản vẽ tự do. Sau khi tải lại trang, chế độ tự do bỏ qua lần chạy của level và ngược lại.
-- Bấm Run it khi bản vẽ tự do đang chạy thì hỏi trước rồi mới dừng nó. Rời level thì container của level bị dọn.
+- Bấm Run it khi bản vẽ tự do đang chạy thì hỏi trước rồi mới dừng nó. Rời level thì container của level bị dọn; nếu tab bị đóng thì agent tự dọn sau 90 giây không ai hỏi tới.
 - Bản lắp và tiến độ từng level lưu trong trình duyệt, tách khỏi bản vẽ tự do.
 
 ## 6. Màn hình

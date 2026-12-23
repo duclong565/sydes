@@ -54,6 +54,8 @@ Docker runtime (isolated bridge network per experiment)
   - `live.ts` + `live-store.ts` — turns two frames into rates and each part's main number. Unknown is `null` and shown as "No live data", never 0.
   - `use-run.ts`, `use-compile.ts`, `verdict.ts` — run lifecycle, the compiler as the only judge of what may start, the sentence under Result.
   - `board/` — the three.js board; knows nothing of React. `ui/` — the panels around it.
+- `src/levels/` — the puzzle levels: `levels.ts` + `level-NN.ts` (data, written with `kit.ts`), `check.ts` (may this build run), `judge.ts` (passed / failed / unclear from measured numbers), `author.ts` (arithmetic + exhaustive search for `levels.test.ts`; players never see it).
+- `web/src/levels/` — map, play screen, own store (`sydes-levels`, never the free drawing). `Root.tsx` picks the screen from the address (`#levels`, `#level-2`).
 - `images/microservice`, `images/worker` — Go images.
 - `examples/` — bundled graph JSON (saga, saga-db, lb-scaling, service-pair).
 - `docs/superpowers/{specs,plans}/`, `docs/prd/` — design specs + implementation plans (per brick).
@@ -84,9 +86,9 @@ It also rejects designs that cannot work, with sentences the UI shows as they ar
 
 ## Image Env-Var APIs
 
-Both images log failures at most once per second and kind (`error: 40 requests failed in the last second (500)`), never per request or event. Request status tells whose failure it was: 500 the service itself, 502 the service it calls, 503 Kafka.
+Both images log failures at most once per second and kind (`error: 40 requests failed in the last second (500)`), never per request or event. Request status tells whose failure it was: 429 the service was full, 500 the service itself, 502 the service it calls, 503 Kafka.
 
-`sds/microservice` (Go HTTP sim) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, UPSTREAM_HTTP, KAFKA_BROKER, PUBLISH_TOPIC, MS_PER_KB` (per-KB body latency: adds `bytesReceived/1024 × msPerKb` ms to the simulated sleep; default 0 = byte-identical to before). Exposes `/metrics` (Prometheus text, incl. `downstream_wait_seconds_total` = time spent waiting on upstream/Kafka) + `/health`; handles HTTP, optional upstream cascade, optional Kafka publish.
+`sds/microservice` (Go HTTP sim) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, UPSTREAM_HTTP, KAFKA_BROKER, PUBLISH_TOPIC, MS_PER_KB, CONCURRENCY` (per-KB body latency: adds `bytesReceived/1024 × msPerKb` ms to the simulated sleep; default 0 = byte-identical to before). Exposes `/metrics` (Prometheus text, incl. `downstream_wait_seconds_total` = time spent waiting on upstream/Kafka) + `/health`; handles HTTP, optional upstream cascade, optional Kafka publish.
 
 `sds/worker` (Go consumer) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, KAFKA_BROKER, SUBSCRIBE_TOPIC, DB_URL`. Consumes a Kafka consumer group, simulates work, persists to postgres via pgx (on the ok path); `/health` + `/metrics`.
 
@@ -94,9 +96,19 @@ Both images log failures at most once per second and kind (`error: 40 requests f
 
 `GET /api/examples` · `POST /api/compile` (preview) · `POST /api/run` (async → `runId`, runs in background) · `GET /api/runs` (live runs with their graph, so the SPA reattaches after a refresh) · `GET /api/status/:runId` (poll) · `POST /api/load/:runId` (k6 result + `perNode` own/total ms per service, from each service's `/metrics` before and after the load) · `POST /api/stop` (also works on an **errored** run, to clean up a partial stack) · `GET /api/logs/:runId` · `POST /api/load/:runId/stop` (ends k6; the pending load answers `{stopped: true}`) · `GET /api/metrics/:runId` (**WebSocket**). One `Sampler` per run (`sampler.ts`) reads every service's and worker's `/metrics` every 1.5 s through a throwaway k6-image container, only while someone watches or a load runs, and shares the result with all sockets. Frames carry CPU/mem plus running totals (`ok`, `failedOwn/Call/Publish`, `inFlight`, `busySec`, `waitSec`, `consumed`, Kafka `published`/`waiting`, db `writes`); **a part that did not answer has no numbers, never zeros**. A load result adds `perNodeComplete` and `queues` (did the workers keep up). Stop and re-run end the load and the sampler before `compose down`. Logs come back as `lines` and as `entries` with node id, time and an error flag. Built via `buildServer(deps)` with the engine `Runner` injected (a `FakeRunner` is used in tests, so the whole agent is testable without Docker). DB writes come from `dbWrites()` (`src/agent/db-rows.ts`): `docker exec psql` → `sum(n_tup_ins)` over `pg_stat_user_tables`.
 
+## Levels (`src/levels/`)
+
+The browser sends only which bricks and which cables (`{parts, cables}`); the agent takes every setting from its own level, builds the graph, runs it as `lv_<id>` (no drawing can get that name), sends the traffic and judges. `GET /api/levels` (without solutions) · `POST /api/levels/:id/check` · `POST /api/levels/:id/run`; `/api/status` then carries `outcome`. A level nobody polls for 90 s is removed; one level runs at a time.
+
+- **Capacity** (`config.concurrency` → `CONCURRENCY`): N requests at once plus a line of N, then 429 at once. A request keeps its place while its service waits for the next one. Empty = no limit.
+- **`unclear` is not `failed`**: too little traffic, missing readings, or bad numbers in fewer than half of the seconds mean this computer was busy, so the run does not count.
+- **Margins**: a solution uses at most 85% of any part and is 25% faster than the goal; a wrong build needs 120% of a part or misses by 25%. `levels.test.ts` tries every possible build and fails on anything in between, and on any winning build the author did not list.
+- New or changed level: `RUN_DOCKER=1 LEVEL=7 TIMES=3 npx vitest run src/levels/levels.smoke.test.ts`. Two runs of one level at the same time collide on container names.
+- Level texts state facts, never advice: that would give the answer away.
+
 ## Key Technical Constraints
 
-- **Kafka cold start ~10–30s**: the kafka healthcheck blocks `docker compose up --wait` until the subscriber consumer group registers. The SPA shows a "Warming up…" run-state while the agent run is `starting`.
+- **Kafka cold start ~15–30s**: the kafka healthcheck blocks `docker compose up --wait` until every worker joined the group and every partition has a reader; after that it only checks the port, so it costs nothing during a load. The SPA shows a "Warming up…" run-state while the agent run is `starting`.
 - **apache/kafka:3.7.2** (NOT `latest`/4.x — 4.x breaks kafka-go v0.4.51 consumer groups); KRaft single-node env.
 - **Isolated networks**: each experiment gets its own Docker bridge network; container names are the DNS hostnames. Compose network name is doubled: `sds-<id>_sds-<id>-net`.
 - **Go not on PATH** in this env: prefix Go commands with `export PATH="$PATH:/usr/local/go/bin"`. Worker module is `go 1.25` (pgx); microservice `go 1.23`.
@@ -131,4 +143,5 @@ RUN_DOCKER=1 npx vitest run <file>.smoke.test.ts     # gated real-Docker smokes
 - ✅ UI epic bricks 1–4: agent HTTP API + SPA shell; React Flow canvas → graph JSON; run/teardown UX + warmup + Logs tab; **live per-node metric badges over WebSocket** (Metrics drawer tab, the project's first WebSocket).
 - ✅ Post-epic features: edge-legality (default-deny allowlist) + service→service upstream cascade; DB write-visibility badges (`n_tup_ins` over the metrics WS); Kafka partitions field (`--partitions N` + consumer-balance hint); Stop works on an errored run; **per-service load targeting** (`config.loadRate` on service/lb nodes, one tagged k6 scenario per target, per-target results table with saturation highlight).
 - ✅ 3D brick workbench: replaces the React Flow canvas, Inspector and drawer; live numbers per part, log per part, goal and verdict.
+- ✅ Puzzle levels: limited, pre-configured bricks, three chapters, judged on real runs.
 - ⬜ Post-epic remaining: cloud SPA hosting + WebSocket relay + token pairing + `npx sds-agent` packaging.

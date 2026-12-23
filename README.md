@@ -17,9 +17,10 @@ SyDes is a system design sandbox. You assemble an architecture on a 3D board, an
 ## What you can do
 
 - **Build** by dragging bricks and pulling cables, with the mouse or only the keyboard. A design that cannot run is refused, with the reason.
-- **Set** how long a service takes, how often it fails, how many partitions Kafka has, and how many requests arrive each second.
+- **Set** how long a service takes, how many requests it handles at once, how often it fails, how many partitions Kafka has, and how many requests arrive each second.
 - **Watch** requests inside each service, events waiting in Kafka, worker speed and database writes, with a 60-second chart per part.
 - **Read** the log of every container in one place, by part or errors only.
+- **Play levels**: a real system to rescue with a limited set of bricks, just enough to pass. Press **Levels** in the app. Level 0 shows how it works.
 - **Reach a goal**: set an average response time. The result says whether you met it, which part is in the way, and how the run before did.
 
 ## The parts
