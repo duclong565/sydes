@@ -67,7 +67,7 @@ Node types: `service | kafka | worker | db | lb` (no Redis node).
 
 **Edge semantics** (inferred from source+target node types):
 - `Service → Kafka` = publish (`PUBLISH_TOPIC` + `KAFKA_BROKER`)
-- `Worker → Kafka` = subscribe (`SUBSCRIBE_TOPICS` + `KAFKA_BROKER`)
+- `Worker → Kafka` = subscribe (`SUBSCRIBE_TOPIC` + `KAFKA_BROKER`, plus `LATENCY_MS`/`ERROR_RATE` from the worker's config)
 - `Service → Service` = upstream cascade (`UPSTREAM_HTTP` — the source calls the target)
 - `LB → [Service, Service]` = round-robin nginx upstream
 - `Service → DB` / `Worker → DB` = sets `DB_URL` (a full DSN: `postgres://postgres:sds@<slug>:5432/postgres?sslmode=disable`). The **worker** persists to it (pgx); the microservice does not read it.
@@ -76,15 +76,19 @@ A `kafka` node carries a `config.partitions` (default 1) → wires `--partitions
 
 **Edge legality — default-deny allowlist** (`src/compiler/index.ts`): only the edge shapes above are legal. The compiler fails loud — it rejects dangling refs, self-loops, and any non-allowlisted source→target pair rather than emitting best-effort output.
 
+It also rejects designs that cannot work, with sentences the UI shows as they are: a loop of services, a service with two downstream services or two Kafkas, a worker with two Kafkas, more than one LB, a label with no a–z/0–9, an `experimentId` Docker does not accept, and latency/error settings the images refuse at boot. A service with `loadRate` needs no cable.
+
 ## Image Env-Var APIs
+
+Both images log failures at most once per second and kind (`error: 40 requests failed in the last second (500)`), never per request or event. Request status tells whose failure it was: 500 the service itself, 502 the service it calls, 503 Kafka.
 
 `sds/microservice` (Go HTTP sim) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, UPSTREAM_HTTP, KAFKA_BROKER, PUBLISH_TOPIC, MS_PER_KB` (per-KB body latency: adds `bytesReceived/1024 × msPerKb` ms to the simulated sleep; default 0 = byte-identical to before). Exposes `/metrics` (Prometheus text, incl. `downstream_wait_seconds_total` = time spent waiting on upstream/Kafka) + `/health`; handles HTTP, optional upstream cascade, optional Kafka publish.
 
-`sds/worker` (Go consumer) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, KAFKA_BROKER, SUBSCRIBE_TOPICS, DB_URL`. Consumes a Kafka consumer group, simulates work, persists to postgres via pgx (on the ok path); `/health` + `/metrics`.
+`sds/worker` (Go consumer) — reads: `PORT, LATENCY_MS, LATENCY_JITTER_MS, ERROR_RATE, KAFKA_BROKER, SUBSCRIBE_TOPIC, DB_URL`. Consumes a Kafka consumer group, simulates work, persists to postgres via pgx (on the ok path); `/health` + `/metrics`.
 
 ## Agent HTTP API (`src/agent/`)
 
-`GET /api/examples` · `POST /api/compile` (preview) · `POST /api/run` (async → `runId`, runs in background) · `GET /api/runs` (live runs with their graph, so the SPA reattaches after a refresh) · `GET /api/status/:runId` (poll) · `POST /api/load/:runId` (k6 result + `perNode` own/total ms per service, from each service's `/metrics` before and after the load) · `POST /api/stop` (also works on an **errored** run, to clean up a partial stack) · `GET /api/logs/:runId` · `GET /api/metrics/:runId` (**WebSocket** — streams per-node CPU%/mem + per-db write count). Built via `buildServer(deps)` with the engine `Runner` injected (a `FakeRunner` is used in tests, so the whole agent is testable without Docker). DB writes come from `dbWrites()` (`src/agent/db-rows.ts`): `docker exec psql` → `sum(n_tup_ins)` over `pg_stat_user_tables`.
+`GET /api/examples` · `POST /api/compile` (preview) · `POST /api/run` (async → `runId`, runs in background) · `GET /api/runs` (live runs with their graph, so the SPA reattaches after a refresh) · `GET /api/status/:runId` (poll) · `POST /api/load/:runId` (k6 result + `perNode` own/total ms per service, from each service's `/metrics` before and after the load) · `POST /api/stop` (also works on an **errored** run, to clean up a partial stack) · `GET /api/logs/:runId` · `POST /api/load/:runId/stop` (ends k6; the pending load answers `{stopped: true}`) · `GET /api/metrics/:runId` (**WebSocket**). One `Sampler` per run (`sampler.ts`) reads every service's and worker's `/metrics` every 1.5 s through a throwaway k6-image container, only while someone watches or a load runs, and shares the result with all sockets. Frames carry CPU/mem plus running totals (`ok`, `failedOwn/Call/Publish`, `inFlight`, `busySec`, `waitSec`, `consumed`, Kafka `published`/`waiting`, db `writes`); **a part that did not answer has no numbers, never zeros**. A load result adds `perNodeComplete` and `queues` (did the workers keep up). Stop and re-run end the load and the sampler before `compose down`. Logs come back as `lines` and as `entries` with node id, time and an error flag. Built via `buildServer(deps)` with the engine `Runner` injected (a `FakeRunner` is used in tests, so the whole agent is testable without Docker). DB writes come from `dbWrites()` (`src/agent/db-rows.ts`): `docker exec psql` → `sum(n_tup_ins)` over `pg_stat_user_tables`.
 
 ## Key Technical Constraints
 
@@ -104,8 +108,8 @@ npm run dev              # agent (tsx watch) + Vite SPA together (Vite proxies /
 npm run agent:dev        # just the agent on :8787
 npm --prefix web run test    # SPA component tests (RTL)
 npm --prefix web run build   # build the SPA → web/dist (agent serves it when present)
-docker build -t sds/microservice:2 ./images/microservice
-docker build -t sds/worker ./images/worker
+docker build -t sds/microservice:3 ./images/microservice
+docker build -t sds/worker:2 ./images/worker
 RUN_DOCKER=1 npx vitest run <file>.smoke.test.ts     # gated real-Docker smokes
 ```
 

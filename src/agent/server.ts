@@ -3,19 +3,19 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
-import type { Graph, LoadConfig } from '../compiler/types.js';
+import type { Graph, LoadConfig, LoadTarget, LoadTargetResolved } from '../compiler/types.js';
 import { compile as compileFn } from '../compiler/index.js';
 import type { Runner } from '../engine/runner.js';
 import { MetricsCollector, DockerodeStatsSource, type StatsSource } from '../engine/metrics.js';
-import { serviceName } from './metrics-stream.js';
-import { slugify } from '../compiler/util.js';
-import { dbWrites } from './db-rows.js';
 import { RunStore } from './runs.js';
 import { ExperimentController } from '../engine/controller.js';
-import { K6Runner } from '../engine/k6-runner.js';
-import { diffTimings, scrape } from './node-timing.js';
+import { K6Runner, type K6Result } from '../engine/k6-runner.js';
+import { keptUp } from './backlog.js';
+import { parseLogs, withoutTimestamps } from './logs.js';
+import { diffTimings, scrape, type Samples } from './node-timing.js';
 import { runExperiment } from './run-experiment.js';
-import type { RunRecord } from './types.js';
+import { Sampler } from './sampler.js';
+import type { LoadResult, RunRecord } from './types.js';
 
 export interface AgentDeps {
   runner: Runner;
@@ -56,23 +56,66 @@ export function buildServer(deps: AgentDeps): AgentServer {
     return result;
   });
 
+  /** Ends the load in progress, if any, and waits until its handler is done with the network. */
+  async function stopLoad(rec: RunRecord): Promise<void> {
+    if (!rec.loadTask) return;
+    rec.stopLoad = true;
+    let over = false;
+    const task = rec.loadTask.catch(() => undefined).finally(() => { over = true; });
+    // Repeat: the container may not exist yet at the first try.
+    while (!over) {
+      await k6.kill(rec.id);
+      await Promise.race([task, new Promise((r) => setTimeout(r, 300))]);
+    }
+  }
+
+  /** Removes a run's containers. Returns the error text if Docker could not; the run then stays usable. */
+  function teardown(rec: RunRecord): Promise<string | undefined> {
+    rec.ending ??= (async () => {
+      const wasStarting = rec.state === 'starting';
+      await stopLoad(rec);
+      await rec.sampler.stop(); // containers still attached would block removing the network
+      const error = await controller.down(rec.id);
+      if (error) {
+        if (wasStarting) Object.assign(rec, { state: 'error', error });
+        rec.sampler.resume();
+        return error;
+      }
+      rec.state = 'stopped';
+      rec.sampler.end();
+      // `compose up` may still be creating containers behind our back; remove those too.
+      if (wasStarting) rec.cleanup = rec.task?.then(() => controller.down(rec.id));
+      return undefined;
+    })().finally(() => { rec.ending = undefined; });
+    return rec.ending;
+  }
+
   app.post('/api/run', async (req, reply) => {
-    const { graph, load } = req.body as { graph: Graph; load?: LoadConfig };
-    const result = compile(graph, load);
+    const { graph } = req.body as { graph: Graph };
+    const result = compile(graph);
     if (!result.ok) return reply.code(400).send(result);
     const id = graph.experimentId;
-    const downError = runs.has(id) ? await controller.down(id) : undefined;
-    if (downError) return reply.code(500).send({ ok: false, errors: [{ message: downError }] });
+    const prev = runs.get(id);
+    if (prev && prev.state !== 'stopped') {
+      const downError = await teardown(prev);
+      if (downError) return reply.code(500).send({ ok: false, errors: [{ message: downError }] });
+    }
+    await prev?.cleanup;
+    if (runs.get(id) !== prev) return reply.code(409).send({ ok: false, errors: [{ message: 'This design is already being started' }] });
     const runDir = controller.writeArtifacts(id, result.output);
-    const rec: RunRecord = { id, graph, runDir, state: 'starting', services: [] };
+    const rec: RunRecord = { id, graph, runDir, state: 'starting', services: [], sampler: new Sampler(deps.runner, collector, { id, graph }) };
     runs.set(rec);
-    rec.task = runExperiment({ controller, k6 }, rec, result.output, load);
+    rec.task = runExperiment(controller, rec, result.output);
     return reply.code(202).send({ runId: id, state: rec.state });
+  });
+
+  const loadState = (rec: RunRecord) => ({
+    lastLoad: rec.lastLoad, load: rec.load, loadInFlight: rec.load !== undefined, loadStopped: rec.loadStopped ?? false,
   });
 
   app.get('/api/runs', async () =>
     runs.active().map((r) => ({
-      runId: r.id, state: r.state, error: r.error, graph: r.graph, lastLoad: r.lastLoad, loadInFlight: r.loadInFlight ?? false,
+      runId: r.id, state: r.state, error: r.error, graph: r.graph, ...loadState(r),
     })));
 
   app.get('/api/status/:runId', async (req, reply) => {
@@ -80,33 +123,67 @@ export function buildServer(deps: AgentDeps): AgentServer {
     const rec = runs.get(runId);
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
     if (rec.state === 'running') rec.services = await controller.status(runId);
-    return { runId, state: rec.state, services: rec.services, error: rec.error, lastLoad: rec.lastLoad, loadInFlight: rec.loadInFlight ?? false };
+    return { runId, state: rec.state, services: rec.services, error: rec.error, ...loadState(rec) };
   });
 
   app.post('/api/stop', async (req, reply) => {
     const { runId } = req.body as { runId: string };
     const rec = runs.get(runId);
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
-    const downError = await controller.down(runId);
+    const downError = await teardown(rec);
     if (downError) return reply.code(500).send({ error: downError });
-    rec.state = 'stopped';
     return { runId, state: rec.state };
   });
 
   app.get('/api/logs/:runId', async (req, reply) => {
     const { runId } = req.params as { runId: string };
-    if (!runs.has(runId)) return reply.code(404).send({ error: 'unknown runId' });
-    const lines = await controller.logs(runId);
-    return { runId, lines };
+    const rec = runs.get(runId);
+    if (!rec) return reply.code(404).send({ error: 'unknown runId' });
+    const raw = await controller.logs(runId);
+    return { runId, lines: withoutTimestamps(raw), entries: parseLogs(raw, rec.graph) };
+  });
+
+  /** Runs one load and works out what each part did. undefined = stopped early, so there is no result. */
+  async function runLoad(rec: RunRecord, script: string, slugs: LoadTargetResolved[], load: LoadConfig): Promise<LoadResult | undefined> {
+    writeFileSync(join(rec.runDir, 'load.js'), script);
+    const before = await scrape(deps.runner, rec.id, rec.graph);
+    if (rec.stopLoad) return undefined;
+    const startedAt = Date.now();
+    rec.load = { startedAt, ...load };
+    const during: Samples[] = [];
+    const unsubscribe = rec.sampler.subscribe({ tick: ({ samples }) => { if (samples.at > startedAt) during.push(samples); } });
+    let result: K6Result;
+    try {
+      result = await k6.run(rec.id, rec.runDir, slugs, load.durationSec);
+    } catch (err) {
+      if (rec.stopLoad) return undefined;
+      throw err;
+    } finally {
+      unsubscribe();
+    }
+    if (rec.stopLoad) return undefined;
+    // A fresh reading: one that is already running may have started before the last requests ended.
+    const after = await scrape(deps.runner, rec.id, rec.graph);
+    const { perNode, complete } = diffTimings(before, after, rec.graph.nodes);
+    return { ...result, perNode, perNodeComplete: complete, queues: keptUp(rec.graph, before, during) };
+  }
+
+  app.post('/api/load/:runId/stop', async (req, reply) => {
+    const { runId } = req.params as { runId: string };
+    const rec = runs.get(runId);
+    if (!rec) return reply.code(404).send({ error: 'unknown runId' });
+    if (!rec.loadTask) return reply.code(409).send({ error: 'no load is running' });
+    await stopLoad(rec);
+    return { stopped: true };
   });
 
   app.post('/api/load/:runId', async (req, reply) => {
     const { runId } = req.params as { runId: string };
-    const { durationSec, targets } = req.body as { durationSec: number; targets: { nodeId: string; rate: number }[] };
+    const { durationSec, targets } = req.body as { durationSec: number; targets: LoadTarget[] };
     const rec = runs.get(runId);
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
-    if (rec.state !== 'running') return reply.code(409).send({ error: 'run is not running' });
-    if (rec.loadInFlight) return reply.code(409).send({ error: 'a load is already running' });
+    if (rec.state !== 'running' || rec.ending) return reply.code(409).send({ error: 'run is not running' });
+    if (rec.loadTask) return reply.code(409).send({ error: 'a load is already running' });
     // Shape-guard the body so a malformed payload fails loud as 400, not a generic 500
     // from a throw deep in compile. (The compiler still validates target contents.)
     if (typeof durationSec !== 'number' || !Number.isFinite(durationSec) || durationSec <= 0) {
@@ -121,20 +198,20 @@ export function buildServer(deps: AgentDeps): AgentServer {
     // pass loadTargets (defaulting to []) so neither needs a non-null assertion.
     const { k6: loadScript, loadTargets } = result.output;
     if (!loadScript) return reply.code(400).send({ error: 'no load entry (needs a service or lb target)' });
-    writeFileSync(join(rec.runDir, 'load.js'), loadScript);
-    rec.loadInFlight = true;
+    rec.stopLoad = false;
+    rec.load = { startedAt: Date.now(), durationSec, targets };
+    rec.loadTask = runLoad(rec, loadScript, loadTargets ?? [], { durationSec, targets });
     try {
-      const services = rec.graph.nodes.filter((n) => n.type === 'service');
-      const slugs = services.map((n) => slugify(n.label));
-      const before = await scrape(deps.runner, runId, slugs);
-      const load = await k6.run(runId, rec.runDir, loadTargets ?? [], durationSec);
-      const after = await scrape(deps.runner, runId, slugs);
-      rec.lastLoad = { ...load, perNode: diffTimings(before, after, services) };
-      return rec.lastLoad;
+      const load = await rec.loadTask;
+      rec.loadStopped = load === undefined;
+      if (!load) return { stopped: true };
+      rec.lastLoad = load;
+      return load;
     } catch (err) {
       return reply.code(500).send({ error: err instanceof Error ? err.message : String(err) });
     } finally {
-      rec.loadInFlight = false;
+      rec.load = undefined;
+      rec.loadTask = undefined;
     }
   });
 
@@ -146,39 +223,11 @@ export function buildServer(deps: AgentDeps): AgentServer {
         socket.close();
         return;
       }
-      const nodeIds = new Map(rec.graph.nodes.map((n) => [slugify(n.label), n.id]));
-      const dbSlugs = new Set(rec.graph.nodes.filter((n) => n.type === 'db').map((n) => slugify(n.label)));
-      const push = async () => {
-        try {
-          const snaps = await collector.sample(runId);
-          const frame = await Promise.all(
-            snaps.map(async (s) => {
-              const service = serviceName(s.name, runId);
-              const entry: { service: string; nodeId?: string; cpuPercent: number; memMB: number; writes?: number } = {
-                service, nodeId: nodeIds.get(service), cpuPercent: s.cpuPercent, memMB: s.memMB,
-              };
-              if (dbSlugs.has(service)) {
-                const w = await dbWrites(deps.runner, s.name);
-                if (w !== undefined) entry.writes = w;
-              }
-              return entry;
-            }),
-          );
-          socket.send(JSON.stringify(frame));
-        } catch {
-          /* transient stats / exec error: skip this tick */
-        }
-      };
-      void push(); // immediate first frame
-      const timer = setInterval(() => {
-        if (rec.state !== 'running') {
-          clearInterval(timer);
-          socket.close();
-          return;
-        }
-        void push();
-      }, 1500);
-      socket.on('close', () => clearInterval(timer));
+      const unsubscribe = rec.sampler.subscribe({
+        tick: ({ frame }) => { if (frame.length > 0) socket.send(JSON.stringify(frame)); },
+        end: () => socket.close(),
+      });
+      socket.on('close', unsubscribe);
     });
   });
 

@@ -10,16 +10,17 @@ const status = {
 };
 const metrics = [{ service: 'order-service', cpuPercent: 12, memMB: 48 }];
 
-const loadWith = (perNode?: NodeTiming[]): K6Result => ({
+const loadWith = (perNode?: NodeTiming[], perNodeComplete?: boolean): K6Result => ({
   perTarget: [],
   total: { requests: 0, targetRps: 0, achievedRps: 0, dropped: 0, droppedRps: 0, errorRate: 0 },
   perNode,
+  perNodeComplete,
 });
 const timing = (nodeId: string, ownMs: number): NodeTiming => ({ nodeId, requests: 10, avgMs: 1005, ownMs });
 
 describe('Drawer time per service', () => {
-  const show = (perNode?: NodeTiming[]) =>
-    render(<Drawer open tab="metrics" onToggle={() => {}} onSelectTab={() => {}} compose="" status={null} logs="" metrics={[]} lastLoad={loadWith(perNode)} nodeLabels={{ b: 'Edge B' }} />);
+  const show = (perNode?: NodeTiming[], complete?: boolean) =>
+    render(<Drawer open tab="metrics" onToggle={() => {}} onSelectTab={() => {}} compose="" status={null} logs="" metrics={[]} lastLoad={loadWith(perNode, complete)} nodeLabels={{ b: 'Edge B' }} />);
 
   it('marks a clearly slowest service, falling back to the id without a label', () => {
     show([timing('b', 1000), timing('a', 5)]);
@@ -32,6 +33,11 @@ describe('Drawer time per service', () => {
     show([timing('b', 12), timing('a', 11)]);
     expect(screen.queryByText('Slowest')).toBeNull();
     show([timing('b', 9)]);
+    expect(screen.queryByText('Slowest')).toBeNull();
+  });
+
+  it('marks none when some service could not be measured', () => {
+    show([timing('b', 1000), timing('a', 5)], false);
     expect(screen.queryByText('Slowest')).toBeNull();
   });
 

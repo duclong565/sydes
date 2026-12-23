@@ -62,9 +62,9 @@ export class ExperimentController {
     return r.code === 0 ? undefined : `docker compose down failed (exit ${r.code}): ${r.stderr.trim()}`;
   }
 
-  /** Returns recent container logs for the experiment (best-effort; empty if none). */
+  /** Returns recent container logs, each line with its time, for the experiment (best-effort; empty if none). */
   async logs(id: string): Promise<string> {
-    const r = await this.runner.run([...this.baseArgs(id), 'logs', '--tail', '200']);
+    const r = await this.runner.run([...this.baseArgs(id), 'logs', '--timestamps', '--no-color', '--tail', '200']);
     return r.stdout;
   }
 

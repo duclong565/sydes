@@ -1,0 +1,116 @@
+import { describe, it, expect } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildServer } from './server.js';
+import { saga, serviceText, workerText } from './test-kit.js';
+import type { Runner } from '../engine/runner.js';
+
+const OK = { code: 0, stdout: '', stderr: '' };
+const kind = (argv: string[]) =>
+  argv.includes('--entrypoint') ? 'read' : argv.includes('--summary-export=/sds/summary.json') ? 'k6' : argv.includes('rm') ? 'kill'
+  : argv.includes('up') ? 'up' : argv.includes('down') ? 'down' : 'other';
+
+/** A Docker where k6 runs until it is killed or `finish()` is called, and readings can be held back. */
+class Docker implements Runner {
+  calls: string[] = [];
+  downFails = false;
+  holdRead?: Promise<void>;
+  private exit?: (code: number) => void;
+  private runDir = '';
+  async run(argv: string[]) {
+    const k = kind(argv);
+    if (k !== 'other') this.calls.push(k);
+    if (k === 'read') { await this.holdRead; this.calls.push('read done'); return { ...OK, stdout: serviceText('order-service') + workerText('payment-worker', 0) }; }
+    if (k === 'kill') { this.exit?.(137); return OK; }
+    if (k === 'down' && this.downFails) return { ...OK, code: 1, stderr: 'docker is not responding' };
+    if (k !== 'k6') return argv.includes('ps') ? { ...OK, stdout: '[]' } : OK;
+    this.runDir = argv[argv.indexOf('-v') + 1]!.replace(/:\/sds$/, '');
+    const code = await new Promise<number>((r) => { this.exit = r; });
+    this.exit = undefined;
+    this.calls.push('k6 done');
+    return { ...OK, code };
+  }
+  get k6Running() { return this.exit !== undefined; }
+  finish() { writeFileSync(join(this.runDir, 'summary.json'), '{}'); this.exit?.(0); }
+}
+
+const until = async (ok: () => boolean) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); expect(ok()).toBe(true); };
+
+async function running() {
+  const docker = new Docker();
+  const { app, runs } = buildServer({
+    runner: docker, runRoot: mkdtempSync(join(tmpdir(), 'sds-stop-')),
+    statsSource: { list: async () => [], stats: async () => { throw new Error('unused'); } },
+  });
+  const post = (url: string, payload: object = {}) => app.inject({ method: 'POST', url, payload });
+  await post('/api/run', { graph: saga });
+  await runs.get('saga')!.task;
+  const load = () => post('/api/load/saga', { durationSec: 10, targets: [{ nodeId: 'o', rate: 20 }] });
+  const status = async () => (await app.inject({ method: 'GET', url: '/api/status/saga' })).json();
+  return { docker, runs, post, load, status };
+}
+
+describe('stopping a load', () => {
+  it('ends k6 and answers "stopped" on both requests, with no error', async () => {
+    const { docker, post, load, status } = await running();
+    const pending = load();
+    await until(() => docker.k6Running);
+    expect(await status()).toMatchObject({ loadInFlight: true, load: { durationSec: 10, targets: [{ nodeId: 'o', rate: 20 }] } });
+    expect((await post('/api/load/saga/stop')).json()).toEqual({ stopped: true });
+    const res = await pending;
+    expect([res.statusCode, res.json()]).toEqual([200, { stopped: true }]);
+    expect(await status()).toMatchObject({ loadInFlight: false, loadStopped: true });
+    expect((await post('/api/load/saga/stop')).statusCode).toBe(409);
+  });
+
+  it('never starts k6 when stopped during the first reading', async () => {
+    const { docker, post, load } = await running();
+    let release = () => {};
+    docker.holdRead = new Promise((r) => { release = r; });
+    const pending = load();
+    await until(() => docker.calls.includes('read'));
+    const stop = post('/api/load/saga/stop');
+    await until(() => docker.calls.includes('kill'));
+    release();
+    expect((await pending).json()).toEqual({ stopped: true });
+    await stop;
+    expect(docker.calls).not.toContain('k6');
+  });
+
+  it('a finished load clears the mark and says what the workers did', async () => {
+    const { docker, runs, load, status } = await running();
+    runs.get('saga')!.loadStopped = true;
+    const pending = load();
+    await until(() => docker.k6Running);
+    docker.finish();
+    expect((await pending).json()).toMatchObject({ perNodeComplete: true });
+    expect((await status()).loadStopped).toBe(false);
+  });
+});
+
+describe('stopping the run during a load', () => {
+  it.each(['/api/stop', '/api/run'])('%s lets k6 and every reading end before removing the network', async (url) => {
+    const { docker, post, load } = await running();
+    const pending = load();
+    await until(() => docker.k6Running);
+    docker.calls = [];
+    expect((await post(url, { runId: 'saga', graph: saga })).statusCode).toBeLessThan(300);
+    expect((await pending).json()).toEqual({ stopped: true });
+    const down = docker.calls.indexOf('down');
+    expect(docker.calls.indexOf('k6 done')).toBeLessThan(down);
+    expect(docker.calls.slice(down + 1)).not.toContain('read');
+    expect(docker.calls.slice(down + 1)).not.toContain('read done');
+  });
+
+  it('keeps the run usable when Docker cannot remove it', async () => {
+    const { docker, post, load, status } = await running();
+    docker.downFails = true;
+    expect((await post('/api/stop', { runId: 'saga' })).statusCode).toBe(500);
+    expect((await status()).state).toBe('running');
+    const pending = load();
+    await until(() => docker.k6Running);
+    docker.finish();
+    expect((await pending).statusCode).toBe(200);
+  });
+});

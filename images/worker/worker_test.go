@@ -75,8 +75,8 @@ func TestWorker_CountsErrors(t *testing.T) {
 	if !strings.Contains(body, `messages_consumed_total{status="error"} 2`) {
 		t.Errorf("expected 2 error:\n%s", body)
 	}
-	if strings.Contains(body, `status="ok"`) {
-		t.Errorf("should be no ok series:\n%s", body)
+	if !strings.Contains(body, `messages_consumed_total{status="ok"} 0`) {
+		t.Errorf("expected 0 ok:\n%s", body)
 	}
 }
 

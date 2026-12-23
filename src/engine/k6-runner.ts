@@ -5,6 +5,8 @@ import type { LoadTargetResolved } from '../compiler/types.js';
 
 export const K6_IMAGE = 'grafana/k6:0.49.0'; // pinned (Task 0); --summary-export + tagged sub-metrics depend on it
 
+const k6Container = (experimentId: string): string => `sds-${experimentId}-k6`;
+
 // k6 starts and ends mid-second, so a healthy run still misses a few requests.
 const SHORTFALL_TOLERANCE = 0.05;
 
@@ -77,6 +79,11 @@ export function parseSummary(json: string, targets: LoadTargetResolved[], durati
 export class K6Runner {
   constructor(private readonly runner: Runner) {}
 
+  /** Ends a load early. Harmless when there is none. */
+  async kill(experimentId: string): Promise<void> {
+    await this.runner.run(['docker', 'rm', '-f', k6Container(experimentId)]);
+  }
+
   async run(
     experimentId: string,
     runDir: string,
@@ -85,7 +92,7 @@ export class K6Runner {
   ): Promise<K6Result> {
     const net = `sds-${experimentId}_sds-${experimentId}-net`;
     const r = await this.runner.run([
-      'docker', 'run', '--rm', '--network', net,
+      'docker', 'run', '--rm', '--name', k6Container(experimentId), '--network', net,
       '-v', `${runDir}:/sds`,
       K6_IMAGE, 'run', '--summary-export=/sds/summary.json', '/sds/load.js',
     ]);

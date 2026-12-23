@@ -181,7 +181,7 @@ export function App() {
     try {
       const r = await api.load(runId, durationSec, sources);
       if ('perTarget' in r) { setLastLoad(r); setError(null); setDrawerTab('metrics'); setDrawerOpen(true); }
-      else setError(`Load failed: ${r.error ?? errorText(r.errors ?? [])}`);
+      else if (!('stopped' in r)) setError(`Load failed: ${r.error ?? errorText(r.errors ?? [])}`);
     } catch (e) { setError(String(e)); }
     finally {
       setSending(false);

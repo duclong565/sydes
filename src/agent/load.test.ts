@@ -4,20 +4,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildServer } from './server.js';
 import type { Runner, RunResult } from '../engine/runner.js';
+import { serviceText } from './test-kit.js';
 import type { Graph } from '../compiler/types.js';
 
 // Writes a canned per-scenario summary.json on the k6 docker-run argv so the real K6Runner parses a K6Result.
 class FakeRunner implements Runner {
-  private scrapes = 0;
+  private sent = 0;
   constructor(private readonly scrapeFails = false) {}
   async run(argv: string[]): Promise<RunResult> {
     // The metrics read uses the k6 image too, so tell it apart first.
     if (argv.includes('--entrypoint')) {
       if (this.scrapeFails) return { code: 1, stdout: '', stderr: 'wget: timed out' };
-      const n = this.scrapes++ * 200;
-      return { code: 0, stderr: '', stdout: `# node order-service\nhttp_request_duration_seconds_sum ${n * 0.02}\nhttp_request_duration_seconds_count ${n}\ndownstream_wait_seconds_total ${n * 0.015}\n` };
+      const n = this.sent;
+      return { code: 0, stderr: '', stdout: serviceText('order-service', { sum: n * 0.02, count: n, wait: n * 0.015, ok: n }) };
     }
     if (argv.includes('grafana/k6:0.49.0')) {
+      this.sent = 200;
       const v = argv[argv.indexOf('-v') + 1] ?? '';
       const runDir = v.slice(0, v.lastIndexOf(':'));
       writeFileSync(join(runDir, 'summary.json'), JSON.stringify({ metrics: {

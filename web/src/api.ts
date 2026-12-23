@@ -50,12 +50,15 @@ export interface TargetResult {
   saturated: boolean;
 }
 export interface NodeTiming { nodeId: string; requests: number; avgMs: number; ownMs: number }
+export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean }
 export interface K6Result {
   perTarget: TargetResult[];
   total: { requests: number; targetRps: number; achievedRps: number; dropped: number; droppedRps: number; errorRate: number };
   perNode?: NodeTiming[];
+  perNodeComplete?: boolean; // false: a service could not be read, so nobody may be called the slowest
+  queues?: QueueResult[];
 }
-export type LoadResult = K6Result | { error?: string; ok?: false; errors?: unknown[] };
+export type LoadResult = K6Result | { stopped: true } | { error?: string; ok?: false; errors?: unknown[] };
 
 export type CompileResult = { ok: true; output: { compose: string } } | { ok: false; errors: unknown[] };
 export type RunResult = { runId: string; state: string } | { ok: false; errors: unknown[] };

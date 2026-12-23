@@ -43,6 +43,10 @@ func NewMetrics() *Metrics {
 		}),
 	}
 	reg.MustRegister(m.Requests, m.Duration, m.InFlight, m.DownstreamWait)
+	// Report 0 from the start: a reader must be able to tell "none yet" from "could not read".
+	for _, status := range []string{"200", "500", "502", "503"} {
+		m.Requests.WithLabelValues(status)
+	}
 	reg.MustRegister(collectors.NewGoCollector())
 	reg.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m

@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+// globalRand uses math/rand's package-level source, which is safe for concurrent handlers.
+type globalRand struct{}
+
+func (globalRand) Float64() float64 { return rand.Float64() }
+func (globalRand) Intn(n int) int   { return rand.Intn(n) }
+
 func main() {
 	cfg, err := FromEnv()
 	if err != nil {
@@ -19,7 +25,6 @@ func main() {
 	}
 
 	metrics := NewMetrics()
-	rnd := rand.New(rand.NewSource(time.Now().UnixNano()))
 
 	var publisher Publisher
 	if cfg.PublishTopic != "" {
@@ -27,7 +32,7 @@ func main() {
 		defer kp.Close()
 		publisher = kp
 	}
-	srv := NewServer(cfg, rnd, metrics, publisher)
+	srv := NewServer(cfg, globalRand{}, metrics, publisher)
 
 	httpSrv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),

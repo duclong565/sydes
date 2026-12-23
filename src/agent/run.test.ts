@@ -101,7 +101,7 @@ describe('POST /api/run + status + stop', () => {
       expect(await list()).toEqual([]);
       await app.inject({ method: 'POST', url: '/api/run', payload: { graph: sagaGraph } });
       await runs.get('saga')!.task;
-      expect(await list()).toEqual([{ runId: 'saga', state: 'running', graph: sagaGraph, loadInFlight: false }]);
+      expect(await list()).toEqual([{ runId: 'saga', state: 'running', graph: sagaGraph, loadInFlight: false, loadStopped: false }]);
       const status = await app.inject({ method: 'GET', url: '/api/status/saga' });
       expect(status.json()).toMatchObject({ loadInFlight: false });
       await app.inject({ method: 'POST', url: '/api/stop', payload: { runId: 'saga' } });

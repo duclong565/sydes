@@ -31,10 +31,10 @@ function TabButton({ tab, active, onSelect, children }: { tab: DrawerTab; active
 const CODE = 'max-h-[28vh] overflow-auto rounded-md border border-line bg-[#05070d] p-3 text-[11px] leading-snug text-dim';
 
 /** `timings` comes sorted by own time, slowest first. */
-function ServiceTimes({ timings, nodeLabels }: { timings: NodeTiming[]; nodeLabels: Record<string, string> }) {
+function ServiceTimes({ timings, complete, nodeLabels }: { timings: NodeTiming[]; complete: boolean; nodeLabels: Record<string, string> }) {
   const [first, second] = timings;
-  // Only name a culprit when it clearly stands out.
-  const slowest = first && first.ownMs >= 10 && (!second || first.ownMs >= 2 * second.ownMs) ? first.nodeId : null;
+  // Only name a culprit when it clearly stands out, and every service was measured.
+  const slowest = complete && first && first.ownMs >= 10 && (!second || first.ownMs >= 2 * second.ownMs) ? first.nodeId : null;
   return (
     <div className="mb-3 overflow-hidden rounded-lg border border-line">
       <div className="bg-surface2 px-3 py-1.5 text-xs font-semibold text-dim">Time per service</div>
@@ -128,7 +128,7 @@ export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs
                   </table>
                 </div>
               )}
-              {lastLoad && <ServiceTimes timings={lastLoad.perNode ?? []} nodeLabels={nodeLabels} />}
+              {lastLoad && <ServiceTimes timings={lastLoad.perNode ?? []} complete={lastLoad.perNodeComplete !== false} nodeLabels={nodeLabels} />}
               {metrics.length === 0 ? (
                 <div className="text-sm text-muted">(no live metrics — run an experiment)</div>
               ) : (

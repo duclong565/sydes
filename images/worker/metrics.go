@@ -40,6 +40,9 @@ func NewMetrics() *Metrics {
 		}, []string{"status"}),
 	}
 	reg.MustRegister(m.Consumed, m.Duration, m.InFlight, m.DBWrites)
+	// Report 0 from the start: a reader must be able to tell "none yet" from "could not read".
+	m.Consumed.WithLabelValues("ok")
+	m.Consumed.WithLabelValues("error")
 	reg.MustRegister(collectors.NewGoCollector())
 	reg.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m

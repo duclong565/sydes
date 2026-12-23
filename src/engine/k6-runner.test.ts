@@ -65,7 +65,7 @@ describe('K6Runner.run', () => {
     const targets = [{ slug: 'gateway', targetRps: 200 }, { slug: 'checkout', targetRps: 50 }];
     const result = await new K6Runner(runner).run('exp1', dir, targets, 10);
     expect(runner.calls[0]).toEqual([
-      'docker', 'run', '--rm', '--network', 'sds-exp1_sds-exp1-net',
+      'docker', 'run', '--rm', '--name', 'sds-exp1-k6', '--network', 'sds-exp1_sds-exp1-net',
       '-v', `${dir}:/sds`,
       'grafana/k6:0.49.0', 'run', '--summary-export=/sds/summary.json', '/sds/load.js',
     ]);

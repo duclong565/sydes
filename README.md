@@ -32,8 +32,8 @@ Browser SPA ⇄ HTTP/JSON ⇄ local Node **agent** (Fastify) ⇄ Docker. The age
 
 ```bash
 # 1. Build the Go service images (once)
-docker build -t sds/microservice:2 ./images/microservice
-docker build -t sds/worker ./images/worker
+docker build -t sds/microservice:3 ./images/microservice
+docker build -t sds/worker:2 ./images/worker
 
 # 2. Install deps (root engine/agent + the web SPA package)
 npm install

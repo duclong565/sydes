@@ -1,11 +1,19 @@
 import type { Graph } from '../compiler/types.js';
 import type { ServiceStatus } from '../engine/controller.js';
 import type { K6Result } from '../engine/k6-runner.js';
+import type { LoadTarget } from '../compiler/types.js';
+import type { QueueResult } from './backlog.js';
 import type { NodeTiming } from './node-timing.js';
+import type { Sampler } from './sampler.js';
 
 export type RunState = 'starting' | 'running' | 'error' | 'stopped';
 
-export type LoadResult = K6Result & { perNode: NodeTiming[] };
+export type LoadResult = K6Result & {
+  perNode: NodeTiming[];
+  perNodeComplete: boolean; // false: some service could not be read, so nobody may be called the slowest
+  queues?: QueueResult[];   // absent: could not be measured
+};
+export interface LoadInFlight { startedAt: number; durationSec: number; targets: LoadTarget[] }
 
 export interface RunRecord {
   id: string;
@@ -16,5 +24,11 @@ export interface RunRecord {
   services: ServiceStatus[];
   task?: Promise<void>; // background run promise (await in tests)
   lastLoad?: LoadResult;
-  loadInFlight?: boolean;
+  load?: LoadInFlight;      // the load running right now
+  loadTask?: Promise<LoadResult | undefined>; // its handler, reads included; undefined = stopped early
+  stopLoad?: boolean;       // someone asked for that
+  loadStopped?: boolean;    // the latest load was stopped early
+  sampler: Sampler;
+  ending?: Promise<string | undefined>;  // teardown in progress
+  cleanup?: Promise<unknown>; // second teardown, for a stack that was still coming up
 }
