@@ -15,7 +15,8 @@ const SUB_METRICS: Record<string, string> = {
 // = 200k rps) and stays well within the k6 container's memory.
 const MAX_VUS = 2000;
 
-export function generateK6(targets: K6Target[], durationSec: number): string {
+/** `perSecond` also keeps failures and times for every second, to tell a full service from a computer that stalled. */
+export function generateK6(targets: K6Target[], durationSec: number, perSecond = false): string {
   const scenarios = targets
     .map((t, i) => {
       const maxVUs = Math.min(t.rate * 10, MAX_VUS);
@@ -27,11 +28,16 @@ export function generateK6(targets: K6Target[], durationSec: number): string {
     })
     .join('\n');
 
-  const thresholds = targets
-    .flatMap((t) =>
-      Object.entries(SUB_METRICS).map(([metric, agg]) => `    '${metric}{scenario:${t.slug}}': ['${agg}'],`),
-    )
-    .join('\n');
+  // k6 only reports a sub-metric that has a threshold, so each gets one that always holds.
+  const thresholds = [
+    ...targets.flatMap((t) => [
+      ...Object.entries(SUB_METRICS).map(([metric, agg]) => `    '${metric}{scenario:${t.slug}}': ['${agg}'],`),
+      `    'http_req_duration{scenario:${t.slug},expected_response:true}': ['max>=0'],`,
+    ]),
+    ...Array.from({ length: perSecond ? durationSec : 0 }, (_, i) =>
+      `    'http_req_failed{sec:${i}}': ['rate>=0'],\n    'http_req_duration{sec:${i},expected_response:true}': ['max>=0'],`),
+  ].join('\n');
+  const tags = perSecond ? ', tags: { sec: String(Math.floor((Date.now() - exec.scenario.startTime) / 1000)) }' : '';
 
   const bodies = targets
     .map((t, i) =>
@@ -45,13 +51,13 @@ export function generateK6(targets: K6Target[], durationSec: number): string {
     .map(
       (t, i) =>
         `export function fn${i}() {\n` +
-        `  http.post('http://${t.slug}:${t.port}/', body${i}, { headers: { 'Content-Type': 'application/json' } });\n` +
+        `  http.post('http://${t.slug}:${t.port}/', body${i}, { headers: { 'Content-Type': 'application/json' }${tags} });\n` +
         `}`,
     )
     .join('\n');
 
   return `import http from 'k6/http';
-
+${perSecond ? "import exec from 'k6/execution';\n" : ''}
 export const options = {
   scenarios: {
 ${scenarios}

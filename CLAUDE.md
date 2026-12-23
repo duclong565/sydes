@@ -113,7 +113,7 @@ npm run agent:dev        # just the agent on :8787
 npm --prefix web run test    # SPA component tests (RTL)
 npm --prefix web run typecheck   # tsc --noEmit (web)
 npm --prefix web run build   # build the SPA → web/dist (agent serves it when present)
-docker build -t sds/microservice:3 ./images/microservice
+docker build -t sds/microservice:4 ./images/microservice
 docker build -t sds/worker:2 ./images/worker
 RUN_DOCKER=1 npx vitest run <file>.smoke.test.ts     # gated real-Docker smokes
 ```

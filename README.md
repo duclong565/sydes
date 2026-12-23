@@ -35,14 +35,14 @@ SyDes is a system design sandbox. You assemble an architecture on a 3D board, an
 
 ## Quick start
 
-You need **Docker** running and **Node.js 22** or newer. Ports 5173 and 8787 must be free, and port 80 if your design has a load balancer.
+You need **Docker** running and **Node.js 22** or newer. Ports 5173 and 8787 must be free.
 
 ```bash
 git clone https://github.com/duclong565/sydes.git
 cd sydes
 
 # Build the two service images (once)
-docker build -t sds/microservice:3 ./images/microservice
+docker build -t sds/microservice:4 ./images/microservice
 docker build -t sds/worker:2 ./images/worker
 
 # Install and run

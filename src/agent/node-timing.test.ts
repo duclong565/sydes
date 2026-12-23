@@ -11,9 +11,9 @@ const nodes: GraphNode[] = [
 
 describe('toSamples', () => {
   it('reads services by status and workers by outcome', () => {
-    const s = toSamples(serviceText('order-service', { sum: 1.5e1, count: 14, wait: 2, inFlight: 3, ok: 10, failedOwn: 2, failedCall: 1, failedPublish: 1 }) + workerText('payment-worker', 7, 2), saga.nodes, 5);
+    const s = toSamples(serviceText('order-service', { sum: 1.5e1, count: 14, wait: 2, inFlight: 3, waiting: 2, line: 0.5, refused: 4, ok: 10, failedOwn: 2, failedCall: 1, failedPublish: 1 }) + workerText('payment-worker', 7, 2), saga.nodes, 5);
     expect(s.at).toBe(5);
-    expect(s.services.get('order-service')).toEqual({ sum: 15, count: 14, wait: 2, inFlight: 3, ok: 10, failedOwn: 2, failedCall: 1, failedPublish: 1 });
+    expect(s.services.get('order-service')).toEqual({ sum: 15, count: 14, wait: 2, inFlight: 3, waiting: 2, line: 0.5, refused: 4, ok: 10, failedOwn: 2, failedCall: 1, failedPublish: 1 });
     expect(s.workers.get('payment-worker')).toEqual({ consumed: 9 });
   });
 
@@ -63,5 +63,20 @@ describe('scrape', () => {
     expect(calls).toEqual([]);
     await scrape(runner, 'x', saga);
     expect(calls[0]!.slice(-3)).toEqual(['sh', 'order-service', 'payment-worker']);
+  });
+});
+
+describe('a service with a limit', () => {
+  const nodes = saga.nodes.slice(0, 1);
+  it('does not count time in line as its own, and says how many it turned away', () => {
+    const a = samples(0, { 'order-service': { waiting: 5 } });
+    const b = samples(1, { 'order-service': { sum: 10, count: 100, ok: 100, line: 6, refused: 20, waiting: 0 } });
+    const { perNode, complete } = diffTimings(a, b, nodes);
+    expect(complete).toBe(true); // a shorter line is not a restart
+    expect(perNode[0]).toMatchObject({ requests: 100, ownMs: 40, refused: 20 });
+  });
+  it('is still reported when it turned everything away', () => {
+    const { perNode } = diffTimings(samples(0, { 'order-service': {} }), samples(1, { 'order-service': { refused: 20 } }), nodes);
+    expect(perNode[0]).toMatchObject({ requests: 0, refused: 20, avgMs: 0, ownMs: 0 });
   });
 });

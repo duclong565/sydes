@@ -12,7 +12,7 @@ sydes = a local **agent** (Fastify, `src/agent/`, port 8787) wrapping the engine
 ```bash
 # Go is not on PATH in this env — needed only to BUILD the worker image:
 export PATH="$PATH:/usr/local/go/bin"
-docker build -t sds/microservice:3 ./images/microservice
+docker build -t sds/microservice:4 ./images/microservice
 docker build -t sds/worker:2 ./images/worker
 npm install && npm --prefix web install
 ```

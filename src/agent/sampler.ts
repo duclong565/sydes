@@ -8,7 +8,7 @@ import { serviceName } from './metrics-stream.js';
 import { scrape, type Samples, type ServiceSample } from './node-timing.js';
 
 /** One part in a metrics frame. Totals count from container start; the reader works out rates. */
-export interface FrameEntry extends Partial<Omit<ServiceSample, 'sum' | 'count' | 'wait'>> {
+export interface FrameEntry extends Partial<Omit<ServiceSample, 'sum' | 'count' | 'wait' | 'line' | 'waiting'>> {
   service: string;
   nodeId?: string;
   cpuPercent: number;
@@ -17,6 +17,8 @@ export interface FrameEntry extends Partial<Omit<ServiceSample, 'sum' | 'count' 
   finished?: number;   // service: requests completed
   busySec?: number;    // service: time spent on them
   waitSec?: number;    // service: part of it spent waiting on others
+  lineSec?: number;    // service: part of it spent in line for a free place
+  inLine?: number;     // service: part of inFlight still in that line
   consumed?: number;   // worker
   published?: number;  // kafka
   waiting?: number;    // kafka: sent and not yet consumed
@@ -109,8 +111,8 @@ export class Sampler {
       const entry: FrameEntry = { service, nodeId: node?.id, cpuPercent: u.cpuPercent, memMB: u.memMB, at: samples.at };
       const s = samples.services.get(service);
       if (s) {
-        const { sum, count, wait, ...rest } = s;
-        return { ...entry, ...rest, finished: count, busySec: sum, waitSec: wait };
+        const { sum, count, wait, line, waiting: inLine, ...rest } = s;
+        return { ...entry, ...rest, finished: count, busySec: sum, waitSec: wait, lineSec: line, inLine };
       }
       if (node?.type === 'db') return { ...entry, writes: await dbWrites(this.runner, u.name) };
       return { ...entry, ...samples.workers.get(service), ...(node ? waiting.get(node.id) : undefined) };

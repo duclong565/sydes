@@ -9,7 +9,7 @@ import { RealRunner } from './runner.js';
 import { K6Runner } from './k6-runner.js';
 import { scrape } from '../agent/node-timing.js';
 
-// Gated: needs RUN_DOCKER=1, the sds/microservice:3 + sds/worker:2 images built; pulls apache/kafka.
+// Gated: needs RUN_DOCKER=1, the sds/microservice:4 + sds/worker:2 images built; pulls apache/kafka.
 describe.skipIf(!process.env.RUN_DOCKER)('saga chain smoke (real docker)', () => {
   it('service publishes -> kafka -> worker consumes', async () => {
     const graph = JSON.parse(readFileSync('examples/saga.json', 'utf8')) as Graph;

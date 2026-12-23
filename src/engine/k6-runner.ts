@@ -19,12 +19,17 @@ export interface TargetResult {
   droppedRps: number;    // dropped / durationSec — so achievedRps + droppedRps ≈ targetRps
   errorRate: number;
   latencyAvgMs: number;
+  answeredAvgMs: number | null; // without failed requests, which can be very quick; null = none was answered
   latencyP95Ms: number;
   latencyMaxMs: number;
   saturated: boolean;    // fell short of the target by more than the tolerance
 }
 
+/** One second of a load. null = no request (failed) or no answer (avgMs) in it. */
+export interface LoadSecond { failed: number | null; avgMs: number | null }
+
 export interface K6Result {
+  seconds?: LoadSecond[]; // only when the load asked for them
   perTarget: TargetResult[];
   total: { requests: number; targetRps: number; achievedRps: number; dropped: number; droppedRps: number; errorRate: number };
 }
@@ -55,14 +60,22 @@ export function parseSummary(json: string, targets: LoadTargetResolved[], durati
       droppedRps: num(dropped.count) / durationSec,
       errorRate: num(failed.value),
       latencyAvgMs: num(dur.avg),
+      answeredAvgMs: requests > 0 && num(failed.value) < 1 ? num(sub('http_req_duration', `${t.slug},expected_response:true`).avg) : null,
       latencyP95Ms: num(dur['p(95)']),
       latencyMaxMs: num(dur.max),
       saturated: expected - requests > Math.max(1, expected * SHORTFALL_TOLERANCE),
     };
   });
 
+  const seconds = Array.from({ length: Math.ceil(durationSec) }, (_, i): LoadSecond => {
+    const { passes, fails, value } = top(`http_req_failed{sec:${i}}`);
+    if (num(passes) + num(fails) === 0) return { failed: null, avgMs: null };
+    return { failed: num(value), avgMs: num(value) < 1 ? num(top(`http_req_duration{sec:${i},expected_response:true}`).avg) : null };
+  });
+
   const totalRequests = num(top('http_reqs').count);
   return {
+    ...(m['http_req_failed{sec:0}'] ? { seconds } : {}),
     perTarget,
     total: {
       requests: totalRequests,

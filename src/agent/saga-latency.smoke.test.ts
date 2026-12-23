@@ -7,7 +7,7 @@ import { RealRunner } from '../engine/runner.js';
 import type { Graph } from '../compiler/types.js';
 import type { LoadResult } from './types.js';
 
-// Gated: needs RUN_DOCKER=1 and the sds/microservice:3 + sds/worker:2 images built.
+// Gated: needs RUN_DOCKER=1 and the sds/microservice:4 + sds/worker:2 images built.
 describe.skipIf(!process.env.RUN_DOCKER)('publish latency smoke (real docker)', () => {
   it('publishing to Kafka does not add a batching delay', async () => {
     const runRoot = mkdtempSync(join(tmpdir(), 'sds-latency-'));

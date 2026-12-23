@@ -73,8 +73,8 @@ describe('compile — invalid graph', () => {
   });
 });
 
-describe('compile — host port collision', () => {
-  it('fails loud when two nodes publish the same host port (two LBs → host port 80)', () => {
+describe('compile — one load balancer', () => {
+  it('refuses a second one, since only the first would get an nginx config', () => {
     const g: Graph = {
       experimentId: 'twolb',
       nodes: [
@@ -94,8 +94,8 @@ describe('compile — host port collision', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]!.message).toMatch(/host port 80/i);
-    expect(result.errors[0]!.nodeId).toBe('lb'); // the second publisher's node id
+    expect(result.errors[0]!.message).toBe('Only one load balancer per design: "Gateway A" is already there');
+    expect(result.errors[0]!.nodeId).toBe('lb');
   });
 });
 

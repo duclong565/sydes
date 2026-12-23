@@ -33,7 +33,7 @@ const saga = (experimentId: string, workerMs: number): Graph => ({
   edges: [{ source: 's', target: 'k' }, { source: 'w', target: 'k' }, { source: 'w', target: 'd' }],
 });
 
-// Gated: needs RUN_DOCKER=1 and the sds/microservice:3 + sds/worker:2 images built; pulls kafka, postgres, k6.
+// Gated: needs RUN_DOCKER=1 and the sds/microservice:4 + sds/worker:2 images built; pulls kafka, postgres, k6.
 describe.skipIf(!process.env.RUN_DOCKER)('live numbers (real docker)', () => {
   beforeAll(() => { expect(process.env.RUN_DOCKER).toBeTruthy(); });
   afterAll(async () => { for (const r of runs.active()) await post('/api/stop', { runId: r.id }); });

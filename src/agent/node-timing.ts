@@ -6,6 +6,9 @@ import type { Runner } from '../engine/runner.js';
 /** Running totals of one service since it started; times in seconds. */
 export interface ServiceSample {
   sum: number; count: number; wait: number; inFlight: number;
+  waiting: number; // part of inFlight: in line for a free place
+  line: number;    // time spent in that line
+  refused: number; // 429: turned away because it was full; not part of count
   ok: number;
   failedOwn: number;     // 500: the service itself failed
   failedCall: number;    // 502: the service it calls failed
@@ -15,10 +18,10 @@ export interface WorkerSample { consumed: number }
 /** One reading of a whole run. A part that did not answer is absent, never zero. */
 export interface Samples { at: number; services: Map<string, ServiceSample>; workers: Map<string, WorkerSample> }
 
-/** ownMs = time spent in the service itself, without waiting for the services it calls. */
+/** ownMs = time spent in the service itself, without waiting in line or for the services it calls. */
 export interface NodeTiming {
   nodeId: string; requests: number; avgMs: number; ownMs: number;
-  ok: number; failedOwn: number; failedCall: number; failedPublish: number;
+  ok: number; failedOwn: number; failedCall: number; failedPublish: number; refused: number;
 }
 
 const SERVICE: Record<keyof ServiceSample, string> = {
@@ -26,6 +29,9 @@ const SERVICE: Record<keyof ServiceSample, string> = {
   count: 'http_request_duration_seconds_count',
   wait: 'downstream_wait_seconds_total',
   inFlight: 'http_in_flight_requests',
+  waiting: 'http_waiting_requests',
+  line: 'line_wait_seconds_total',
+  refused: 'http_requests_total{status="429"}',
   ok: 'http_requests_total{status="200"}',
   failedOwn: 'http_requests_total{status="500"}',
   failedCall: 'http_requests_total{status="502"}',
@@ -93,12 +99,13 @@ export function diffTimings(before: Samples, after: Samples, nodes: GraphNode[])
     const a = before.services.get(slugify(n.label));
     const b = after.services.get(slugify(n.label));
     // Totals only shrink when the service restarted, which makes the difference meaningless.
-    if (!a || !b || (Object.keys(SERVICE) as (keyof ServiceSample)[]).some((k) => k !== 'inFlight' && b[k] < a[k])) {
+    if (!a || !b || (Object.keys(SERVICE) as (keyof ServiceSample)[]).some((k) => k !== 'inFlight' && k !== 'waiting' && b[k] < a[k])) {
       complete = false;
       return [];
     }
     const requests = b.count - a.count;
-    if (requests === 0) {
+    const refused = b.refused - a.refused;
+    if (requests === 0 && refused === 0) {
       if (b.inFlight > 0) complete = false; // so slow that nothing finished
       return [];
     }
@@ -106,12 +113,13 @@ export function diffTimings(before: Samples, after: Samples, nodes: GraphNode[])
     return [{
       nodeId: n.id,
       requests,
-      avgMs: (total / requests) * 1000,
-      ownMs: (Math.max(0, total - (b.wait - a.wait)) / requests) * 1000,
+      avgMs: requests ? (total / requests) * 1000 : 0,
+      ownMs: requests ? (Math.max(0, total - (b.wait - a.wait) - (b.line - a.line)) / requests) * 1000 : 0,
       ok: b.ok - a.ok,
       failedOwn: b.failedOwn - a.failedOwn,
       failedCall: b.failedCall - a.failedCall,
       failedPublish: b.failedPublish - a.failedPublish,
+      refused,
     }];
   });
   return { perNode: perNode.sort((x, y) => y.ownMs - x.ownMs), complete };

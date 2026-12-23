@@ -30,12 +30,12 @@ describe('lbHandler.validate', () => {
 });
 
 describe('lbHandler.compile', () => {
-  it('emits nginx service with port 80', () => {
+  it('emits an nginx service that takes no port on the computer', () => {
     const g: Graph = { experimentId: 'e', nodes: [{ id: 'lb', type: 'lb', label: 'Gateway LB' }], edges: [] };
     const svc = lbHandler.compile(g.nodes[0]!, buildIndex(g));
     expect(svc.name).toBe('gateway-lb');
     expect(svc.image).toBe('nginx:alpine');
-    expect(svc.ports).toEqual(['80:80']);
+    expect(svc.ports).toBeUndefined();
   });
 });
 

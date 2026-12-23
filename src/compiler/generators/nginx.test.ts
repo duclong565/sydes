@@ -16,6 +16,10 @@ describe('generateNginx', () => {
     expect(generateNginx(['a', 'b'])).toContain('client_max_body_size 2m;');
   });
 
+  it('counts turns once for all nginx processes, so equal shares are equal', () => {
+    expect(generateNginx(['a', 'b'])).toContain('zone backend 64k;');
+  });
+
   it('does not log every request', () => {
     expect(generateNginx(['a', 'b'])).toContain('access_log off;');
   });

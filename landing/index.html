@@ -172,13 +172,13 @@
   <div>
     <h2>Run it on your computer</h2>
     <p class="text">You need Docker running and Node.js 22 or newer. Then open <b>localhost:5173</b>, choose “Open example”, and press Start.</p>
-    <p class="text">Ports 5173 and 8787 must be free, and port 80 if you use a load balancer. The first start also downloads the Kafka, Postgres, nginx and k6 images.</p>
+    <p class="text">Ports 5173 and 8787 must be free. The first start also downloads the Kafka, Postgres, nginx and k6 images.</p>
   </div>
   <div class="code">
     <button class="btn" type="button" id="copy">Copy</button>
 <pre tabindex="0" aria-label="Commands"><code id="commands">git clone https://github.com/duclong565/sydes.git
 cd sydes
-docker build -t sds/microservice:3 ./images/microservice
+docker build -t sds/microservice:4 ./images/microservice
 docker build -t sds/worker:2 ./images/worker
 npm install
 npm --prefix web install

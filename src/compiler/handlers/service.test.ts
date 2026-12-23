@@ -37,7 +37,7 @@ describe('serviceHandler.compile', () => {
     };
     const svc = serviceHandler.compile(g.nodes[0]!, idxFor(g));
     expect(svc.name).toBe('order-service');
-    expect(svc.image).toBe('sds/microservice:3');
+    expect(svc.image).toBe('sds/microservice:4');
     expect(svc.environment.LATENCY_MS).toBe('20');
     expect(svc.environment.ERROR_RATE).toBe('0.01');
     expect(svc.environment.DB_URL).toBe('postgres://postgres:sds@orders-db:5432/postgres?sslmode=disable');
@@ -136,5 +136,17 @@ describe('serviceHandler msPerKb', () => {
     const idx = buildIndex(g(-1));
     const errs = serviceHandler.validate(idx.nodeMap.get('s')!, idx);
     expect(errs.some((e) => /time per KB must be 0 or more/.test(e.message))).toBe(true);
+  });
+});
+
+describe('service concurrency', () => {
+  const graph = (concurrency?: number): Graph => ({ experimentId: 'e', nodes: [{ id: 's', type: 'service', label: 'S', config: { loadRate: 1, ...(concurrency === undefined ? {} : { concurrency }) } }], edges: [] });
+  it('is passed on when set, and left out otherwise', () => {
+    const env = (c?: number) => serviceHandler.compile(graph(c).nodes[0]!, buildIndex(graph(c))).environment;
+    expect(env(4).CONCURRENCY).toBe('4');
+    expect(env()).not.toHaveProperty('CONCURRENCY');
+  });
+  it.each([0, -1, 1.5, 1001])('refuses %s', (c) => {
+    expect(serviceHandler.validate(graph(c).nodes[0]!, buildIndex(graph(c)))[0]!.message).toBe('S: requests at once must be a whole number from 1 to 1,000');
   });
 });

@@ -8,7 +8,7 @@ import { ExperimentController } from './controller.js';
 import { RealRunner } from './runner.js';
 import { K6Runner } from './k6-runner.js';
 
-// Gated: needs RUN_DOCKER=1, the sds/microservice:3 + sds/worker:2 images built; pulls apache/kafka + postgres.
+// Gated: needs RUN_DOCKER=1, the sds/microservice:4 + sds/worker:2 images built; pulls apache/kafka + postgres.
 describe.skipIf(!process.env.RUN_DOCKER)('saga-db smoke (real docker)', () => {
   it('service -> kafka -> worker -> postgres rows land', async () => {
     const graph = JSON.parse(readFileSync('examples/saga-db.json', 'utf8')) as Graph;

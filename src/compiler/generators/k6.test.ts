@@ -49,3 +49,17 @@ describe('generateK6 sized body', () => {
     expect(s).toContain('http.post(\'http://search:8080/\', body1,');
   });
 });
+
+describe('generateK6 per second', () => {
+  const target = [{ slug: 'shop', port: 8080, rate: 50 }];
+  it('marks every request with its second and keeps numbers for each', () => {
+    const s = generateK6(target, 3, true);
+    expect(s).toContain("import exec from 'k6/execution';");
+    expect(s).toContain("tags: { sec: String(Math.floor((Date.now() - exec.scenario.startTime) / 1000)) }");
+    expect(s).toContain("'http_req_failed{sec:2}'");
+    expect(s).toContain("'http_req_duration{sec:2,expected_response:true}'");
+    expect(s).not.toContain('sec:3');
+  });
+  it('does not by default', () => { expect(generateK6(target, 3)).not.toContain('sec'); });
+  it('always keeps the time of answered requests apart', () => { expect(generateK6(target, 3)).toContain("'http_req_duration{scenario:shop,expected_response:true}'"); });
+});

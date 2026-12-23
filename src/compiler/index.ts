@@ -89,6 +89,10 @@ export function compile(graph: Graph, loadConfig?: LoadConfig): CompilerResult {
 
   errors.push(...findLoop(index));
 
+  // Only one nginx config is generated, so a second balancer would start with the first one's.
+  const [firstLb, ...moreLbs] = graph.nodes.filter((n) => n.type === 'lb');
+  for (const lb of moreLbs) errors.push({ nodeId: lb.id, message: `Only one load balancer per design: "${firstLb!.label}" is already there` });
+
   // Load-targeting pass — only when a load config is supplied (Preview/Run pass none).
   if (loadConfig) {
     if (loadConfig.targets.length === 0) {
@@ -119,28 +123,6 @@ export function compile(graph: Graph, loadConfig?: LoadConfig): CompilerResult {
     handlers[node.type].compile(node, index),
   );
 
-  // 3b. Host-port collision check — a published host port can only be bound once.
-  // Without this, two publishers (e.g. two LBs on :80) reach `docker compose up`
-  // and die with an opaque "port is already allocated"; fail loud at compile time
-  // instead. `seen` maps a service slug back to its node id for the error.
-  const portOwner = new Map<string, string>(); // host port -> owning service slug
-  const portErrors: CompilerError[] = [];
-  for (const svc of services) {
-    for (const mapping of svc.ports ?? []) {
-      const hostPort = mapping.split(':')[0]!;
-      const prior = portOwner.get(hostPort);
-      if (prior) {
-        portErrors.push({
-          nodeId: seen.get(svc.name) ?? svc.name,
-          message: `Only one load balancer can run at a time: "${prior}" and "${svc.name}" both need host port ${hostPort}`,
-        });
-      } else {
-        portOwner.set(hostPort, svc.name);
-      }
-    }
-  }
-  if (portErrors.length > 0) return { ok: false, errors: portErrors };
-
   // 4. Compose.
   const networkName = `sds-${graph.experimentId}-net`;
   const compose = generateCompose(services, networkName);
@@ -163,7 +145,7 @@ export function compile(graph: Graph, loadConfig?: LoadConfig): CompilerResult {
       const node = index.nodeMap.get(t.nodeId)!;
       return { slug: slugify(node.label), port: node.type === 'lb' ? 80 : 8080, rate: t.rate, bodyKb: t.bodyKb };
     });
-    output.k6 = generateK6(resolved, loadConfig.durationSec);
+    output.k6 = generateK6(resolved, loadConfig.durationSec, loadConfig.perSecond);
     output.loadTargets = resolved.map((r) => ({ slug: r.slug, targetRps: r.rate }));
   }
 

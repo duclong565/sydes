@@ -9,6 +9,7 @@ export interface GraphNode {
     errorRate?: number;
     partitions?: number;
     loadRate?: number;   // present + integer ≥1 = this node is a load source at N rps
+    concurrency?: number; // service: requests handled at once; absent = no limit
     msPerKb?: number;    // service receiver: +ms latency per KB received (float ≥ 0)
   };
 }
@@ -25,7 +26,7 @@ export interface Graph {
 }
 
 export interface LoadTarget { nodeId: string; rate: number; bodyKb?: number }
-export interface LoadConfig { durationSec: number; targets: LoadTarget[] }
+export interface LoadConfig { durationSec: number; targets: LoadTarget[]; perSecond?: boolean }
 
 export interface LoadTargetResolved { slug: string; targetRps: number }
 

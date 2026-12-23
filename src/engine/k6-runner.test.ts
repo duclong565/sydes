@@ -82,3 +82,23 @@ describe('K6Runner.run', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('parseSummary answered requests', () => {
+  const parse = (metrics: Record<string, unknown>, sec = 2) => parseSummary(JSON.stringify({ metrics }), [{ slug: 'a', targetRps: 2 }], sec);
+  it('leaves refused requests out of the average', () => {
+    const t = parse({ 'http_reqs{scenario:a}': { count: 4 }, 'http_req_failed{scenario:a}': { value: 0.5 }, 'http_req_duration{scenario:a}': { avg: 21 }, 'http_req_duration{scenario:a,expected_response:true}': { avg: 41 } }).perTarget[0]!;
+    expect(t.answeredAvgMs).toBe(41);
+  });
+  it('has no average when nothing was answered', () => {
+    expect(parse({ 'http_reqs{scenario:a}': { count: 4 }, 'http_req_failed{scenario:a}': { value: 1 }, 'http_req_duration{scenario:a,expected_response:true}': { avg: 0 } }).perTarget[0]!.answeredAvgMs).toBeNull();
+    expect(parse({}).perTarget[0]!.answeredAvgMs).toBeNull();
+  });
+  it('reads every second, and skips one without requests', () => {
+    const r = parse({
+      'http_req_failed{sec:0}': { passes: 1, fails: 3, value: 0.25 }, 'http_req_duration{sec:0,expected_response:true}': { avg: 40 },
+      'http_req_failed{sec:1}': { passes: 0, fails: 0, value: 0 }, 'http_req_duration{sec:1,expected_response:true}': { avg: 0 },
+    });
+    expect(r.seconds).toEqual([{ failed: 0.25, avgMs: 40 }, { failed: null, avgMs: null }]);
+  });
+  it('has none when they were not asked for', () => { expect(parse({}).seconds).toBeUndefined(); });
+});
