@@ -47,6 +47,7 @@ describe('generateCompose depends_on', () => {
         environment: {},
         dependsOn: ['events'],
       },
+      { name: 'events', image: 'kafka', environment: {}, healthcheck: { test: ['CMD', 'true'], interval: '5s', timeout: '5s', retries: 3 } },
     ];
     const yaml = generateCompose(services, 'net');
     expect(yaml).toContain('    depends_on:');

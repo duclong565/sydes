@@ -30,7 +30,8 @@ export function generateCompose(services: ComposeService[], networkName: string)
       lines.push('    depends_on:');
       for (const dep of svc.dependsOn) {
         lines.push(`      ${dep}:`);
-        lines.push('        condition: service_healthy');
+        const checked = services.find((s) => s.name === dep)?.healthcheck;
+        lines.push(`        condition: ${checked ? 'service_healthy' : 'service_started'}`);
       }
     }
     lines.push('    networks:');
