@@ -785,7 +785,8 @@ export class Board {
       const [name, note] = [v.label.children[0] as HTMLElement, v.label.children[1] as HTMLElement];
       return {
         x: ((at.x + 1) / 2) * this.screen.w, y: ((1 - at.y) / 2) * this.screen.h,
-        name: name.offsetWidth + 8, note: note.offsetWidth + 8, keep: v.part.id === this.data.selected || v.part.id === this.hover.part,
+        // While requests flow the number matters most, so a crowded label keeps that one.
+        name: (this.data.flow ? note : name).offsetWidth + 8, note: note.offsetWidth + 8, keep: v.part.id === this.data.selected || v.part.id === this.hover.part,
       };
     });
     placeLabels(boxes, this.camera.zoom < 0.55).forEach((l, i) => {
@@ -793,6 +794,7 @@ export class Board {
       const lift = l.y - b.y; // smoothed apart from the camera, so labels do not trail behind while the board turns
       v.labelY = v.labelY === 0 || this.calm ? lift : v.labelY + (lift - v.labelY) * (1 - Math.exp(-dt * 12));
       v.label.classList.toggle('small', l.small);
+      v.label.classList.toggle('live', this.data.flow !== null);
       v.label.style.transform = `translate(${b.x.toFixed(1)}px, ${(b.y + v.labelY).toFixed(1)}px) translateX(-50%)`;
       v.label.style.visibility = v.root.visible ? 'visible' : 'hidden';
     });

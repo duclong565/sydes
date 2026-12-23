@@ -1,5 +1,5 @@
 import type { Brick, Build, Level } from '../api.js';
-import { GEN, cables, connect, fits, freeSpot, layout, setConfig, type Design, type Graph, type GraphNode, type Place } from '../design.js';
+import { BOARD, GEN, cables, connect, fits, freeSpot, layout, setConfig, type Design, type Graph, type GraphNode, type Place } from '../design.js';
 
 export const keyOf = (id: string): string => id.replace(/-\d+$/, '');
 export const brickOf = (level: Level, id: string): Brick | undefined => level.bricks.find((b) => b.key === keyOf(id));
@@ -54,12 +54,19 @@ function beside(level: Level, d: Design, b: Brick): Place | undefined {
 }
 
 export function put(level: Level, d: Design, b: Brick, at?: Place): Design {
-  const place = at ?? beside(level, d, b) ?? freeSpot(d, b.type);
+  let board = d.board;
+  let place = at ?? beside(level, d, b);
+  if (!place) {
+    // A long chain gets a longer board, instead of its last brick behind the traffic.
+    const end = d.places[d.nodes.at(-1)?.id ?? GEN];
+    if (end) board = { ...board, w: Math.max(board.w, Math.min(BOARD.maxW, end.x + 8)) };
+    place = freeSpot({ ...d, board }, b.type) ?? undefined;
+  }
   if (!place || left(d, b) < 1) return d;
   let i = 1;
   while (d.nodes.some((n) => n.id === `${b.key}-${i}`)) i += 1;
   const id = `${b.key}-${i}`;
-  return { ...d, nodes: [...d.nodes, partOf(level, b, id)], places: { ...d.places, [id]: place } };
+  return { ...d, board, nodes: [...d.nodes, partOf(level, b, id)], places: { ...d.places, [id]: place } };
 }
 
 export const wire = (level: Level, d: Design, from: string, to: string): Design =>

@@ -25,6 +25,13 @@ describe('a level board', () => {
     expect(new Set(at.map((p) => p.x)).size).toBe(1);
     expect(at.map((p) => p.z).sort()).toEqual([0, 4, 8]);
   });
+  it('makes the board longer for a long chain, instead of going back behind the traffic', () => {
+    const chain = { ...level, bricks: [{ ...desk, count: 1 }, { ...desk, key: 'b', count: 1 }, { ...desk, key: 'c', count: 1 }, { ...desk, key: 'e', count: 1 }] };
+    const d = chain.bricks.reduce((x, b) => put(chain, x, b), startBoard(chain));
+    const xs = ['desk-1', 'b-1', 'c-1', 'e-1'].map((id) => d.places[id]!.x);
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+    expect(new Set(Object.values(d.places).map((p) => p.z)).size).toBe(1);
+  });
   it('sends only bricks and cables, in an order that does not depend on how it was built', () => {
     const one = wire(level, wire(level, wire(level, add(), GEN, 'lb-1'), 'lb-1', 'desk-1'), 'lb-1', 'desk-2');
     const two = wire(level, wire(level, wire(level, add(), 'lb-1', 'desk-2'), 'lb-1', 'desk-1'), GEN, 'lb-1');
