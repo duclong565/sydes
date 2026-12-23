@@ -1,60 +1,99 @@
-# SyDes — System Design Sandbox
+<div align="center">
 
-Draw a service architecture. Press Run. Watch real Docker containers spin up under load.
+# SyDes
 
-SysDes lets you assemble a system from bricks on a 3D board, cable the parts together, and run them as real Docker containers — load-tested with k6, with live numbers and logs from every part. It runs as a **local agent + browser UI**: a small Node process drives Docker on your machine while a React app in the browser is the board.
+**Build a system out of bricks. Send it real traffic. See which part holds it back.**
 
-## What it does
+[Website](https://duclong565.github.io/sydes/) · [Quick start](#quick-start) · [How it works](#how-it-works) · [Development](#development)
 
-- **3D board** — drag Service, Kafka, Worker, Database and Load balancer bricks from the shelf, pull coloured cables between them, turn, zoom and resize the board. Everything also works from the keyboard.
-- **Graph Compiler** — translates your design into a `docker-compose.yml` (+ nginx config + k6 load script), and says in plain words why a design cannot run.
-- **Real Docker runtime** — containers spin up in an isolated bridge network; the Saga chain (service → Kafka → worker → Postgres) runs end-to-end. Each part's lamp turns green when its container is healthy.
-- **Real traffic** — pull a cable from the traffic generator to any service or load balancer, choose requests per second and seconds, press **Send traffic**. Set a goal; the result says whether you met it and which part holds the system back.
-- **Live numbers** — requests inside a service, events waiting in Kafka, events per second of a worker, rows written, measured every 1.5 s. The cubes on the board are drawn from the same numbers, at 1/10 speed. A part that cannot be read says "No live data".
-- **Logs** — all parts in one place, by part or errors only.
-- **Payload** — a cable's **size of each request** (1–1024 KB) and a service's **extra time per KB received**, both under "More". The visible effect is best at **16–128 KB**; near 1 MB transport overhead dominates.
+<img src="docs/media/run.gif" width="960" alt="SyDes running six containers. Requests flow from the traffic generator through a load balancer and two services, and events pile up in Kafka.">
 
-## Architecture
+<sub>A real run: 200 requests a second into six containers. Billing cannot keep up, so orders pile up in Kafka.</sub>
 
-Browser SPA ⇄ HTTP/JSON ⇄ local Node **agent** (Fastify) ⇄ Docker. The agent wraps the engine (compiler + controller + k6 runner + metrics) because driving Docker needs local socket/subprocess/filesystem access a browser can't have. (Originally planned as Electron; switched to agent + SPA — lower friction and hybrid-ready.)
+</div>
 
-## Stack
+SyDes is a system design sandbox. You assemble an architecture on a 3D board, and it runs as real Docker containers on your computer, under real load from k6. The numbers on the board are measured, never simulated: when a part cannot be read, it says so.
 
-| Layer | Tech |
-|-------|------|
-| Browser SPA | React + three.js + Zustand (`web/`) |
-| Local agent | Fastify (`src/agent/`) |
-| Engine | TypeScript — Graph Compiler, Docker Controller, k6 Runner, Metrics Collector |
-| Docker integration | dockerode + `docker compose` CLI |
-| Service images | Go (`sds/microservice`, `sds/worker`) |
-| Load generation | k6 |
-| Metrics | counters of every service, worker, Kafka and database + CPU/memory, streamed over a `@fastify/websocket` channel |
+## What you can do
+
+- **Build** by dragging bricks and pulling cables, with the mouse or only the keyboard. A design that cannot run is refused, with the reason.
+- **Set** how long a service takes, how often it fails, how many partitions Kafka has, and how many requests arrive each second.
+- **Watch** requests inside each service, events waiting in Kafka, worker speed and database writes, with a 60-second chart per part.
+- **Read** the log of every container in one place, by part or errors only.
+- **Reach a goal**: set an average response time. The result says whether you met it, which part is in the way, and how the run before did.
+
+## The parts
+
+| | Part | What really runs |
+|:-:|---|---|
+| <img src="landing/media/gen.webp" width="72" alt=""> | **Traffic generator** | [k6](https://k6.io), at a constant number of requests per second |
+| <img src="landing/media/lb.webp" width="72" alt=""> | **Load balancer** | nginx, round robin over two or more services |
+| <img src="landing/media/service.webp" width="72" alt=""> | **Service** | A small Go HTTP server with the delay and failure rate you set |
+| <img src="landing/media/kafka.webp" width="72" alt=""> | **Kafka** | Apache Kafka 3.7 (KRaft, one broker) |
+| <img src="landing/media/worker.webp" width="72" alt=""> | **Worker** | A Go consumer that handles one event at a time |
+| <img src="landing/media/db.webp" width="72" alt=""> | **Database** | Postgres, storing what the workers write |
 
 ## Quick start
 
+You need **Docker** running and **Node.js 22** or newer.
+
 ```bash
-# 1. Build the Go service images (once)
+git clone https://github.com/duclong565/sydes.git
+cd sydes
+
+# Build the two service images (once)
 docker build -t sds/microservice:3 ./images/microservice
 docker build -t sds/worker:2 ./images/worker
 
-# 2. Install deps (root engine/agent + the web SPA package)
+# Install and run
 npm install
 npm --prefix web install
-
-# 3. Run the agent + SPA together (Vite proxies /api → the agent on :8787)
 npm run dev
-# open the printed Vite URL, build a design (or open an example), press Start
-
-# Or drive an experiment from the CLI:
-npm run sim examples/saga.json --load --metrics
 ```
 
-## Status
+Open <http://localhost:5173>, choose **Open example**, press **Start**, then **Send traffic**. The first start also downloads the Kafka, Postgres, nginx and k6 images. Kafka needs up to 30 seconds to get ready.
 
-🟢 **Working end-to-end.** The engine (Graph Compiler → Docker → k6 → metrics) and both Go images are complete, and the Saga chain runs end-to-end. The browser UI is a 3D brick workbench with live numbers, logs and a goal to reach. Next up is post-epic packaging — cloud SPA hosting + WebSocket relay + `npx sds-agent`.
+**A first experiment.** Open the example `pair`, set Edge B to 480 ms and the traffic to 200 requests/s. About 96 requests sit inside Edge B at any moment (200 × 0.48). Set it to 20 ms, restart, and only about 4 are left.
 
-## Docs
+## How it works
 
-- Project guidance: [`CLAUDE.md`](CLAUDE.md)
-- Graph Compiler PRD: [`docs/prd/2026-06-19-graph-compiler.md`](docs/prd/2026-06-19-graph-compiler.md)
-- Per-brick design specs + implementation plans: [`docs/superpowers/specs/`](docs/superpowers/specs/) and [`docs/superpowers/plans/`](docs/superpowers/plans/)
+```mermaid
+flowchart LR
+  B["Browser<br/>React + three.js"] <-->|"HTTP + WebSocket"| A["Local agent<br/>Fastify"]
+  A --> C["Compiler<br/>design → Compose, nginx, k6"]
+  C --> D["Docker<br/>one private network per design"]
+  D -->|"counters every 1.5 s, logs"| A
+```
+
+A browser cannot start containers, so a small Node.js agent does it on your machine. It checks the design, writes the Compose file, starts the containers, runs k6, and reads the counters of every part.
+
+**What it is not.** The services wait for the time you set; they do not run your code. Everything shares one computer, so compare designs with each other, not with production servers.
+
+## Without the browser
+
+```bash
+npm run sim examples/saga.json -- --load --metrics
+```
+
+Example designs are in [`examples/`](examples/).
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Agent on `:8787` and web app on `:5173`, both reloading |
+| `npm test` | Compiler, engine and agent tests, without Docker |
+| `npm --prefix web test` | Web app tests |
+| `npm run typecheck` | Types of the root; `npm --prefix web run typecheck` for the web app |
+| `RUN_DOCKER=1 npx vitest run --no-file-parallelism` | Also the tests that start real containers |
+
+| Folder | Contents |
+|---|---|
+| [`src/compiler`](src/compiler/) | Checks a design and writes Compose, nginx and k6 files |
+| [`src/engine`](src/engine/) | Drives Docker and k6 |
+| [`src/agent`](src/agent/) | The local HTTP and WebSocket API |
+| [`web`](web/) | The 3D board and its panels |
+| [`images`](images/) | The Go service and worker |
+| [`docs/superpowers`](docs/superpowers/) | Design documents and plans |
+
+The architecture, API and rules are described in [`CLAUDE.md`](CLAUDE.md). Next on the list: a packaged `npx` agent and a hosted web app.
