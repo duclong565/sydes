@@ -1,6 +1,8 @@
 import { FIVE } from './level-05.js';
 import { SIX } from './level-06.js';
 import { SEVEN } from './level-07.js';
+import { TEN } from './level-10.js';
+import { ELEVEN } from './level-11.js';
 import { TWELVE } from './level-12.js';
 import { balancer, build, service } from './kit.js';
 import type { Level } from './types.js';
@@ -55,5 +57,7 @@ export const LEVELS: Level[] = [
   FIVE,
   SIX,
   SEVEN,
+  TEN,
+  ELEVEN,
   TWELVE,
 ];
