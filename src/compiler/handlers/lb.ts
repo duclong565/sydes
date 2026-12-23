@@ -1,17 +1,20 @@
-import type { NodeHandler } from '../types.js';
+import type { GraphIndex, GraphNode, NodeHandler } from '../types.js';
 import { slugify } from '../util.js';
+
+/** The services behind a load balancer, each once even when its cable was drawn twice. */
+const servicesOf = (node: GraphNode, index: GraphIndex): GraphNode[] =>
+  [...new Set(index.outEdges(node.id).map((e) => e.target))]
+    .flatMap((id) => index.nodeMap.get(id) ?? [])
+    .filter((n) => n.type === 'service');
 
 export const lbHandler: NodeHandler = {
   validate(node, index) {
-    const serviceUpstreams = index
-      .outEdges(node.id)
-      .filter((e) => index.nodeMap.get(e.target)?.type === 'service');
-    return serviceUpstreams.length >= 2
+    return servicesOf(node, index).length >= 2
       ? []
       : [{ nodeId: node.id, message: `${node.label} needs at least two services to share between` }];
   },
   compile(node, index) {
-    const services = index.outEdges(node.id).flatMap((e) => index.nodeMap.get(e.target) ?? []).map((n) => slugify(n.label));
+    const services = servicesOf(node, index).map((n) => slugify(n.label));
     return {
       name: slugify(node.label),
       image: 'nginx:alpine',

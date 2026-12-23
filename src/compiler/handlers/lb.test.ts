@@ -47,6 +47,19 @@ describe('lbHandler.compile volumes', () => {
   });
 });
 
+describe('lb with the same edge drawn twice', () => {
+  const nodes: Graph['nodes'] = [{ id: 'lb', type: 'lb', label: 'LB' }, { id: 's1', type: 'service', label: 'S1' }, { id: 's2', type: 'service', label: 'S2' }];
+  const edge = (target: string) => ({ source: 'lb', target });
+  it('counts the service once', () => {
+    const g: Graph = { experimentId: 'e', nodes: nodes.slice(0, 2), edges: [edge('s1'), edge('s1')] };
+    expect(lbHandler.validate(g.nodes[0]!, buildIndex(g))).toHaveLength(1);
+  });
+  it('waits for the service once, because Compose refuses a repeated key', () => {
+    const g: Graph = { experimentId: 'e', nodes, edges: [edge('s1'), edge('s1'), edge('s2')] };
+    expect(lbHandler.compile(g.nodes[0]!, buildIndex(g)).dependsOn).toEqual(['s1', 's2']);
+  });
+});
+
 describe('lb start order', () => {
   // nginx exits at boot when a name in its upstream does not resolve yet, and a service that waits for Kafka starts late.
   it('waits for its services to start, without asking for a health check they do not have', () => {
