@@ -51,6 +51,9 @@ export function checkBuild(level: Level, build: unknown): Checked {
   const loose = parts.find((p) => !reached.has(p.id));
   if (loose) return no(`${label(loose.id)} gets no traffic. Connect it or take it off`, loose.id);
   if (level.maxParts && parts.length > level.maxParts) return no(`Use at most ${level.maxParts} ${level.maxParts === 1 ? 'brick' : 'bricks'}`);
+  // The service image ignores its database, so this cable would pass `must` with nothing written.
+  const idle = cables.find((c) => c.from !== TRAFFIC && brickOf(c.from).type === 'service' && brickOf(c.to).type === 'db');
+  if (idle) return no(`Only a worker writes to ${label(idle.to)}. Take the cable from ${label(idle.from)} off`, idle.from);
   const cost = parts.reduce((s, p) => s + (bricks.get(p.brick)!.cost ?? 0), 0);
   if (level.budget && cost > level.budget) return no(`This costs ${cost}. The budget is ${level.budget}`);
 

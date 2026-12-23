@@ -40,6 +40,8 @@ describe('checkBuild', () => {
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'mail-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'other-1']))).toBe('ok');
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['kafka-1', 'other-1']))).toBe('Not every request passes Mail');
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1']))).toMatch(/needs a worker/);
+    // Services do not write to the database, so this cable would only look like the work is done.
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['shop-1', 'db-1']))).toBe('Only a worker writes to Orders. Take the cable from Shop off');
   });
   it('gives traffic with a fixed address its own rate and size', () => {
     const l = { ...level(1), sources: [{ brick: 'desk', rate: 40, bodyKb: 100 }, { brick: 'hall', rate: 90, mayFail: true as const }] };
