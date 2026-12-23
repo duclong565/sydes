@@ -206,6 +206,7 @@ export function App() {
         logs={logs}
         metrics={Object.entries(metricsByService).map(([service, m]) => ({ service, cpuPercent: m.cpuPercent, memMB: m.memMB, writes: m.writes, writesPerSec: m.writesPerSec }))}
         lastLoad={lastLoad}
+        nodeLabels={Object.fromEntries(nodes.map((n) => [n.id, n.data.label]))}
       />
     </div>
   );

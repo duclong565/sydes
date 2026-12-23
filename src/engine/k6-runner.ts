@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Runner } from './runner.js';
 import type { LoadTargetResolved } from '../compiler/types.js';
 
-const K6_IMAGE = 'grafana/k6:0.49.0'; // pinned (Task 0); --summary-export + tagged sub-metrics depend on it
+export const K6_IMAGE = 'grafana/k6:0.49.0'; // pinned (Task 0); --summary-export + tagged sub-metrics depend on it
 
 // k6 starts and ends mid-second, so a healthy run still misses a few requests.
 const SHORTFALL_TOLERANCE = 0.05;

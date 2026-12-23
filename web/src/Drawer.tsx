@@ -1,4 +1,4 @@
-import type { RunStatus, K6Result } from './api.js';
+import type { RunStatus, K6Result, NodeTiming } from './api.js';
 import type { ServiceMetric } from './metrics-store.js';
 
 export type DrawerTab = 'compose' | 'status' | 'logs' | 'metrics';
@@ -13,6 +13,7 @@ interface DrawerProps {
   logs: string;
   metrics: ServiceMetric[];
   lastLoad: K6Result | null;
+  nodeLabels: Record<string, string>;
 }
 
 function TabButton({ tab, active, onSelect, children }: { tab: DrawerTab; active: boolean; onSelect(t: DrawerTab): void; children: string }) {
@@ -28,7 +29,41 @@ function TabButton({ tab, active, onSelect, children }: { tab: DrawerTab; active
 
 const CODE = 'max-h-[28vh] overflow-auto rounded-md border border-line bg-[#05070d] p-3 text-[11px] leading-snug text-dim';
 
-export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs, metrics, lastLoad }: DrawerProps) {
+/** `timings` comes sorted by own time, slowest first. */
+function ServiceTimes({ timings, nodeLabels }: { timings: NodeTiming[]; nodeLabels: Record<string, string> }) {
+  const [first, second] = timings;
+  // Only name a culprit when it clearly stands out.
+  const slowest = first && first.ownMs >= 10 && (!second || first.ownMs >= 2 * second.ownMs) ? first.nodeId : null;
+  return (
+    <div className="mb-3 overflow-hidden rounded-lg border border-line">
+      <div className="bg-surface2 px-3 py-1.5 text-xs font-semibold text-dim">Time per service</div>
+      {timings.length === 0 ? (
+        <div className="px-3 py-2 text-xs text-muted">Per-service times unavailable</div>
+      ) : (
+        <table className="w-full text-right text-xs">
+          <thead className="text-[10px] uppercase text-muted">
+            <tr><th className="px-2 py-1 text-left">service</th><th>requests</th><th>own ms</th><th className="pr-2">total ms</th></tr>
+          </thead>
+          <tbody className="font-mono text-dim">
+            {timings.map((t) => (
+              <tr key={t.nodeId} className={`border-t border-white/5 ${t.nodeId === slowest ? 'bg-load/10' : ''}`}>
+                <td className="px-2 py-1 text-left text-ink">
+                  <span>{nodeLabels[t.nodeId] ?? t.nodeId}</span>
+                  {t.nodeId === slowest && <span className="ml-2 font-bold text-load">Slowest</span>}
+                </td>
+                <td>{t.requests}</td>
+                <td>{t.ownMs.toFixed(1)}</td>
+                <td className="pr-2">{t.avgMs.toFixed(1)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs, metrics, lastLoad, nodeLabels }: DrawerProps) {
   return (
     <div className="shrink-0 border-t border-line bg-surface">
       <div className="flex items-center px-2">
@@ -91,6 +126,7 @@ export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs
                   </table>
                 </div>
               )}
+              {lastLoad && <ServiceTimes timings={lastLoad.perNode ?? []} nodeLabels={nodeLabels} />}
               {metrics.length === 0 ? (
                 <div className="text-sm text-muted">(no live metrics — run an experiment)</div>
               ) : (

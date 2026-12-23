@@ -13,6 +13,7 @@ import { dbWrites } from './db-rows.js';
 import { RunStore } from './runs.js';
 import { ExperimentController } from '../engine/controller.js';
 import { K6Runner } from '../engine/k6-runner.js';
+import { diffTimings, scrape } from './node-timing.js';
 import { runExperiment } from './run-experiment.js';
 import type { RunRecord } from './types.js';
 
@@ -116,7 +117,12 @@ export function buildServer(deps: AgentDeps): AgentServer {
     writeFileSync(join(rec.runDir, 'load.js'), loadScript);
     rec.loadInFlight = true;
     try {
-      rec.lastLoad = await k6.run(runId, rec.runDir, loadTargets ?? [], durationSec);
+      const services = rec.graph.nodes.filter((n) => n.type === 'service');
+      const slugs = services.map((n) => slugify(n.label));
+      const before = await scrape(deps.runner, runId, slugs);
+      const load = await k6.run(runId, rec.runDir, loadTargets ?? [], durationSec);
+      const after = await scrape(deps.runner, runId, slugs);
+      rec.lastLoad = { ...load, perNode: diffTimings(before, after, services) };
       return rec.lastLoad;
     } catch (err) {
       return reply.code(500).send({ error: err instanceof Error ? err.message : String(err) });

@@ -36,9 +36,11 @@ export interface TargetResult {
   latencyMaxMs: number;
   saturated: boolean;
 }
+export interface NodeTiming { nodeId: string; requests: number; avgMs: number; ownMs: number }
 export interface K6Result {
   perTarget: TargetResult[];
   total: { requests: number; targetRps: number; achievedRps: number; dropped: number; droppedRps: number; errorRate: number };
+  perNode?: NodeTiming[];
 }
 export type LoadResult = K6Result | { error?: string; ok?: false; errors?: unknown[] };
 
