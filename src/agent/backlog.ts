@@ -26,16 +26,19 @@ export function queues(graph: Graph, s: Samples): Map<string, Queue> {
 /**
  * Whether the workers kept up during a load: the queue may not grow by more than 1% of what was sent.
  * Judged on the last two readings, so an early hiccup that was caught up does not count.
- * undefined = could not be measured.
+ * undefined = could not be measured, also when those readings miss most of the traffic (a very short load).
  */
-export function keptUp(graph: Graph, before: Samples, during: Samples[]): QueueResult[] | undefined {
+export function keptUp(graph: Graph, before: Samples, during: Samples[], after: Samples): QueueResult[] | undefined {
   const start = queues(graph, before);
+  const end = queues(graph, after);
   const kafkas = graph.nodes.filter((n) => n.type === 'kafka');
   const results = kafkas.map((k) => {
     const first = start.get(k.id);
     const last = during.slice(-2).map((s) => queues(graph, s).get(k.id));
-    if (!first || last.length === 0 || last.some((q) => !q)) return undefined;
+    const total = end.get(k.id);
+    if (!first || !total || last.length === 0 || last.some((q) => !q)) return undefined;
     const published = Math.max(...last.map((q) => q!.published)) - first.published;
+    if (published < (total.published - first.published) / 2) return undefined;
     const grew = Math.max(...last.map((q) => q!.waiting)) - first.waiting;
     return { nodeId: k.id, published, grew, behind: grew > Math.max(10, published * 0.01) };
   });

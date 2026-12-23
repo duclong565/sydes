@@ -16,12 +16,16 @@ class Docker implements Runner {
   calls: string[] = [];
   downFails = false;
   holdRead?: Promise<void>;
+  holdUp?: Promise<void>;
+  holdDown?: Promise<void>;
   private exit?: (code: number) => void;
   private runDir = '';
   async run(argv: string[]) {
     const k = kind(argv);
     if (k !== 'other') this.calls.push(k);
     if (k === 'read') { await this.holdRead; this.calls.push('read done'); return { ...OK, stdout: serviceText('order-service') + workerText('payment-worker', 0) }; }
+    if (k === 'up') { await this.holdUp; this.calls.push('up done'); }
+    if (k === 'down') await this.holdDown;
     if (k === 'kill') { this.exit?.(137); return OK; }
     if (k === 'down' && this.downFails) return { ...OK, code: 1, stderr: 'docker is not responding' };
     if (k !== 'k6') return argv.includes('ps') ? { ...OK, stdout: '[]' } : OK;
@@ -86,6 +90,48 @@ describe('stopping a load', () => {
     docker.finish();
     expect((await pending).json()).toMatchObject({ perNodeComplete: true });
     expect((await status()).loadStopped).toBe(false);
+  });
+
+  it('forgets an earlier stop as soon as the next load starts', async () => {
+    const { docker, runs, load, status } = await running();
+    runs.get('saga')!.loadStopped = true;
+    const pending = load();
+    await until(() => docker.k6Running);
+    expect((await status()).loadStopped).toBe(false);
+    docker.finish();
+    await pending;
+  });
+});
+
+describe('starting and stopping a run', () => {
+  it('removes the containers again when Docker was still creating them', async () => {
+    const { docker, runs, post } = await running();
+    let release = () => {};
+    docker.holdUp = new Promise((r) => { release = r; });
+    await post('/api/run', { graph: saga });
+    await until(() => docker.calls.at(-1) === 'up');
+    await post('/api/stop', { runId: 'saga' });
+    release();
+    await runs.get('saga')!.cleanup;
+    expect(docker.calls.slice(-2)).toEqual(['up done', 'down']);
+  });
+
+  it.each(['/api/stop', '/api/run'])('%s tells everyone who is watching that the run is over', async (url) => {
+    const { runs, post } = await running();
+    let ended = 0;
+    runs.get('saga')!.sampler.subscribe({ tick: () => {}, end: () => { ended += 1; } });
+    await post(url, { runId: 'saga', graph: saga });
+    expect(ended).toBe(1);
+  });
+
+  it('starts a design once when it is asked for twice at the same time', async () => {
+    const { docker, post } = await running();
+    docker.calls = [];
+    docker.holdDown = new Promise((r) => { setTimeout(r, 50); }); // both requests are in by then
+    const codes = (await Promise.all([post('/api/run', { graph: saga }), post('/api/run', { graph: saga })])).map((r) => r.statusCode);
+    expect(codes.sort()).toEqual([202, 409]);
+    await until(() => docker.calls.includes('up'));
+    expect(docker.calls.filter((c) => c === 'up')).toHaveLength(1);
   });
 });
 

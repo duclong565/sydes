@@ -30,17 +30,21 @@ describe('keptUp', () => {
   const start = read(0, 100, 100);
   it('catches a worker at 95% of the speed it needs', () => {
     const during = Array.from({ length: 6 }, (_, i) => read(i, 100 + i * 2000, 100 + i * 1900));
-    expect(keptUp(saga, start, during)).toEqual([{ nodeId: 'k', published: 10000, grew: 500, behind: true }]);
+    expect(keptUp(saga, start, during, read(9, 10100, 9600))).toEqual([{ nodeId: 'k', published: 10000, grew: 500, behind: true }]);
   });
   it('does not blame a worker for a few events in flight or an early hiccup', () => {
-    expect(keptUp(saga, start, [read(1, 1100, 400), read(2, 5100, 5092), read(3, 9100, 9095)])![0]!.behind).toBe(false);
+    expect(keptUp(saga, start, [read(1, 1100, 400), read(2, 5100, 5092), read(3, 9100, 9095)], read(9, 10100, 10100))![0]!.behind).toBe(false);
   });
   it('ignores what was already waiting before the load', () => {
-    expect(keptUp(saga, read(0, 1000, 0), [read(1, 2000, 1000)])![0]).toMatchObject({ grew: 0, behind: false });
+    expect(keptUp(saga, read(0, 1000, 0), [read(1, 2000, 1000)], read(9, 2000, 1000))![0]).toMatchObject({ grew: 0, behind: false });
   });
   it('is unknown without a reading, and empty without a Kafka', () => {
-    expect(keptUp(saga, start, [])).toBeUndefined();
-    expect(keptUp(saga, start, [samples(1, { 'order-service': { ok: 5 } })])).toBeUndefined();
-    expect(keptUp({ experimentId: 'x', nodes: [], edges: [] }, start, [])).toEqual([]);
+    expect(keptUp(saga, start, [], start)).toBeUndefined();
+    expect(keptUp(saga, start, [samples(1, { 'order-service': { ok: 5 } })], start)).toBeUndefined();
+    expect(keptUp({ experimentId: 'x', nodes: [], edges: [] }, start, [], start)).toEqual([]);
+  });
+  it('is unknown when the only readings came before most of the traffic', () => {
+    expect(keptUp(saga, start, [start], read(9, 1100, 200))).toBeUndefined();
+    expect(keptUp(saga, start, [start], start)).toMatchObject([{ published: 0, behind: false }]);
   });
 });

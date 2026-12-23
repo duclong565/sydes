@@ -165,7 +165,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
     // A fresh reading: one that is already running may have started before the last requests ended.
     const after = await scrape(deps.runner, rec.id, rec.graph);
     const { perNode, complete } = diffTimings(before, after, rec.graph.nodes);
-    return { ...result, perNode, perNodeComplete: complete, queues: keptUp(rec.graph, before, during) };
+    return { ...result, perNode, perNodeComplete: complete, queues: keptUp(rec.graph, before, during, after) };
   }
 
   app.post('/api/load/:runId/stop', async (req, reply) => {
@@ -199,6 +199,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
     const { k6: loadScript, loadTargets } = result.output;
     if (!loadScript) return reply.code(400).send({ error: 'no load entry (needs a service or lb target)' });
     rec.stopLoad = false;
+    rec.loadStopped = false;
     rec.load = { startedAt: Date.now(), durationSec, targets };
     rec.loadTask = runLoad(rec, loadScript, loadTargets ?? [], { durationSec, targets });
     try {
