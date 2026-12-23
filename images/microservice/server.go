@@ -31,6 +31,7 @@ type Server struct {
 	metrics   *Metrics
 	client    *http.Client
 	publisher Publisher
+	failures  *Failures
 }
 
 // NewServer constructs a Server with a 2s upstream timeout.
@@ -41,6 +42,7 @@ func NewServer(cfg Config, rnd RandSource, metrics *Metrics, publisher Publisher
 		metrics:   metrics,
 		client:    &http.Client{Timeout: 2 * time.Second},
 		publisher: publisher,
+		failures:  NewFailures(),
 	}
 }
 
@@ -109,9 +111,18 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	s.respond(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// failedAt says whose failure it was; a plain 500 is the service's own.
+var failedAt = map[int]string{
+	http.StatusBadGateway:         " at the service it calls",
+	http.StatusServiceUnavailable: " to reach Kafka",
+}
+
 // respond records the status counter then writes the JSON body.
 func (s *Server) respond(w http.ResponseWriter, status int, body any) {
 	s.metrics.Requests.WithLabelValues(strconv.Itoa(status)).Inc()
+	if status >= 500 {
+		s.failures.Add("requests failed"+failedAt[status], strconv.Itoa(status))
+	}
 	writeJSON(w, status, body)
 }
 

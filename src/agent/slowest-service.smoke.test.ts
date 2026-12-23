@@ -7,7 +7,7 @@ import { RealRunner } from '../engine/runner.js';
 import type { Graph } from '../compiler/types.js';
 import type { LoadResult } from './types.js';
 
-// Gated: needs RUN_DOCKER=1 and the sds/microservice:2 image built.
+// Gated: needs RUN_DOCKER=1 and the sds/microservice:3 image built.
 describe.skipIf(!process.env.RUN_DOCKER)('slowest service smoke (real docker)', () => {
   it('blames the slow service, not the one waiting for it', async () => {
     const runRoot = mkdtempSync(join(tmpdir(), 'sds-slowest-'));

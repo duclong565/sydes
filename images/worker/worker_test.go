@@ -171,3 +171,18 @@ func TestWorker_SurvivesTransientReadError(t *testing.T) {
 		t.Errorf("loop should survive a transient read error and process the next message:\n%s", scrape(m))
 	}
 }
+
+func TestWorker_LogsFailuresNotEvents(t *testing.T) {
+	buf := captureLog(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	fc := &fakeConsumer{values: [][]byte{[]byte("a"), []byte("b")}, cancel: cancel}
+	w := NewWorker(Config{}, stubRand{float: 1.0}, NewMetrics(), fc, &fakeSink{err: errors.New("boom")})
+	w.Run(ctx)
+	if buf.Len() != 0 {
+		t.Errorf("events must not be logged one by one:\n%s", buf)
+	}
+	w.failures.Flush()
+	if !strings.Contains(buf.String(), "error: 2 database writes failed in the last second (boom)") {
+		t.Errorf("unexpected log:\n%s", buf)
+	}
+}

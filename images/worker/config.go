@@ -9,13 +9,13 @@ import (
 
 // Config is the fully-parsed, validated runtime configuration.
 type Config struct {
-	Port            int
-	LatencyMS       int
-	JitterMS        int
-	ErrorRate       float64
-	KafkaBroker     string
-	SubscribeTopics []string
-	DBURL           string
+	Port           int
+	LatencyMS      int
+	JitterMS       int
+	ErrorRate      float64
+	KafkaBroker    string
+	SubscribeTopic string
+	DBURL          string
 }
 
 // FromEnv parses + validates configuration, failing loud on any invalid value.
@@ -54,16 +54,12 @@ func FromEnv() (Config, error) {
 
 	cfg.DBURL = os.Getenv("DB_URL")
 
-	for _, t := range strings.Split(os.Getenv("SUBSCRIBE_TOPICS"), ",") {
-		if s := strings.TrimSpace(t); s != "" {
-			cfg.SubscribeTopics = append(cfg.SubscribeTopics, s)
-		}
-	}
-	if len(cfg.SubscribeTopics) == 0 {
-		return Config{}, fmt.Errorf("SUBSCRIBE_TOPICS is required")
+	cfg.SubscribeTopic = strings.TrimSpace(os.Getenv("SUBSCRIBE_TOPIC"))
+	if cfg.SubscribeTopic == "" {
+		return Config{}, fmt.Errorf("SUBSCRIBE_TOPIC is required")
 	}
 	if cfg.KafkaBroker == "" {
-		return Config{}, fmt.Errorf("KAFKA_BROKER is required when SUBSCRIBE_TOPICS is set")
+		return Config{}, fmt.Errorf("KAFKA_BROKER is required when SUBSCRIBE_TOPIC is set")
 	}
 
 	return cfg, nil

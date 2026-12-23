@@ -6,7 +6,7 @@ import { buildServer } from './server.js';
 import { RealRunner } from '../engine/runner.js';
 import type { Graph } from '../compiler/types.js';
 
-// Gated: needs RUN_DOCKER=1 and the sds/microservice + sds/worker images built; pulls apache/kafka.
+// Gated: needs RUN_DOCKER=1 and the sds/microservice:3 + sds/worker:2 images built; pulls apache/kafka.
 describe.skipIf(!process.env.RUN_DOCKER)('agent e2e smoke (real docker)', () => {
   it('runs an example via the HTTP API: run -> status running -> stop', async () => {
     const runRoot = mkdtempSync(join(tmpdir(), 'sds-agent-e2e-'));

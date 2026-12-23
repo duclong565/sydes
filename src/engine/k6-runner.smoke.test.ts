@@ -11,8 +11,8 @@ describe.skipIf(!process.env.RUN_DOCKER)('k6 per-tag mechanism (real run)', () =
     const net = 'sds-spike_smoke-net';
     execFileSync('docker', ['network', 'create', net]);
     try {
-      execFileSync('docker', ['run', '-d', '--name', 'fast', '--network', net, '-e', 'PORT=8080', '-e', 'LATENCY_MS=5', 'sds/microservice:2']);
-      execFileSync('docker', ['run', '-d', '--name', 'slow', '--network', net, '-e', 'PORT=8080', '-e', 'LATENCY_MS=200', 'sds/microservice:2']);
+      execFileSync('docker', ['run', '-d', '--name', 'fast', '--network', net, '-e', 'PORT=8080', '-e', 'LATENCY_MS=5', 'sds/microservice:3']);
+      execFileSync('docker', ['run', '-d', '--name', 'slow', '--network', net, '-e', 'PORT=8080', '-e', 'LATENCY_MS=200', 'sds/microservice:3']);
       const dir = mkdtempSync(join(tmpdir(), 'k6smoke-'));
       // scenario keys must be the hostnames the script targets:
       writeFileSync(join(dir, 'load.js'), generateK6(

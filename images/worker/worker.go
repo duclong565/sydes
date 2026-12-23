@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"time"
 )
 
@@ -19,16 +18,16 @@ type Worker struct {
 	metrics     *Metrics
 	consumer    Consumer
 	sink        Sink // nil when no DB_URL configured
+	failures    *Failures
 	readBackoff time.Duration // delay after a transient read error
 }
 
 func NewWorker(cfg Config, rnd RandSource, metrics *Metrics, consumer Consumer, sink Sink) *Worker {
-	return &Worker{cfg: cfg, rand: rnd, metrics: metrics, consumer: consumer, sink: sink, readBackoff: 200 * time.Millisecond}
+	return &Worker{cfg: cfg, rand: rnd, metrics: metrics, consumer: consumer, sink: sink, failures: NewFailures(), readBackoff: 200 * time.Millisecond}
 }
 
 // Run consumes until the context is cancelled.
 func (w *Worker) Run(ctx context.Context) {
-	var count int
 	for {
 		val, err := w.consumer.Read(ctx)
 		if err != nil {
@@ -39,8 +38,6 @@ func (w *Worker) Run(ctx context.Context) {
 			continue
 		}
 		w.process(ctx, val)
-		count++
-		log.Printf("consumed %d", count)
 	}
 }
 
@@ -58,13 +55,14 @@ func (w *Worker) process(ctx context.Context, val []byte) {
 
 	if w.rand.Float64() < w.cfg.ErrorRate {
 		w.metrics.Consumed.WithLabelValues("error").Inc()
+		w.failures.Add("events failed", "simulated")
 		return
 	}
 
 	if w.sink != nil {
 		if err := w.sink.Write(ctx, val); err != nil {
 			w.metrics.DBWrites.WithLabelValues("error").Inc()
-			log.Printf("db write failed: %v", err)
+			w.failures.Add("database writes failed", err.Error())
 		} else {
 			w.metrics.DBWrites.WithLabelValues("ok").Inc()
 		}

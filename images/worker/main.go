@@ -8,7 +8,6 @@ import (
 	"math/rand"
 	"net/http"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 )
@@ -21,8 +20,8 @@ func main() {
 
 	metrics := NewMetrics()
 	rnd := rand.New(rand.NewSource(time.Now().UnixNano()))
-	groupID := "sds-" + strings.Join(cfg.SubscribeTopics, "-")
-	consumer := NewKafkaConsumer(cfg.KafkaBroker, cfg.SubscribeTopics, groupID)
+	groupID := "sds-" + cfg.SubscribeTopic
+	consumer := NewKafkaConsumer(cfg.KafkaBroker, cfg.SubscribeTopic, groupID)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
@@ -47,8 +46,9 @@ func main() {
 		WriteTimeout: 15 * time.Second,
 	}
 
+	go worker.failures.Run(ctx)
 	go func() {
-		log.Printf("worker consuming %v via %s (group %s)", cfg.SubscribeTopics, cfg.KafkaBroker, groupID)
+		log.Printf("worker consuming %s via %s (group %s)", cfg.SubscribeTopic, cfg.KafkaBroker, groupID)
 		worker.Run(ctx)
 	}()
 	go func() {
