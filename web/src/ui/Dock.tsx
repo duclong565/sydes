@@ -36,12 +36,11 @@ function System({ run, graph, check, drifted, ready }: Props) {
     <section aria-labelledby="dock-system">
       <div className="head">
         <h2 id="dock-system">System</h2>
-        {check.ok && <button className="link" onClick={() => setCompose(check.compose)}>View compose file</button>}
         {runGraph && <button className="btn small" disabled={launching} onClick={run.stop}>{starting ? 'Cancel' : 'Stop system'}</button>}
       </div>
       {problem?.nodeId
         ? <p><button className="link problem" onClick={() => select(problem.nodeId!)}>{problem.message}</button></p>
-        : <p>{problem?.message ?? text}</p>}
+        : <p>{problem?.message ?? text}{check.ok && <>. <button className="link" onClick={() => setCompose(check.compose)}>View compose file</button></>}</p>}
       {starting && <progress aria-label="Containers ready" max={total || 1} value={ready ?? 0} />}
       <div className="act">
         {canStart && (

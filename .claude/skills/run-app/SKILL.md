@@ -24,7 +24,9 @@ export PATH="$PATH:/usr/local/go/bin" && npm run dev   # run in background
 # concurrently starts: agent on :8787, Vite on http://localhost:5173
 open http://localhost:5173
 ```
-Drive in the browser: **Load example → `saga`** (or drag palette nodes + wire edges) → **Preview** (Compose tab) → **Run**. Kafka cold start makes it sit "⏳ Warming up…" ~15–25s, then "● Running": per-node **CPU/mem badges** appear, the **Logs** and **Metrics** drawer tabs stream, **Status** lists services. **Stop** tears it down.
+Drive in the browser: **Open example → `saga`** (or drag parts from the shelf and pull cables from the white plugs) → **Start 3 containers**. Kafka's cold start makes it count "1 of 3 containers ready" for ~15–25s, then the lamps turn green. **Send traffic** → cubes move at 1/10 speed, each label shows its measured number; click a part for its chart, **Log** for its lines, **Details** for the k6 table. **Stop system** tears it down.
+
+Headless Chrome needs `--use-angle=metal --ignore-gpu-blocklist` (macOS) for the WebGL board; every part is also a button in the DOM (`.labels button`), so a script can select and connect parts without the 3D view.
 
 ## Headless verify (no browser — proves the whole stack)
 

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Board, type BoardEvents, type BoardScene } from '../board/board.js';
-import { SLOW } from '../board/rules.js';
+import { PILE, SLOW } from '../board/rules.js';
 import { canConnect, fits, smallest, type NodeType } from '../design.js';
 import { useDesign } from '../store.js';
 
@@ -58,11 +58,13 @@ export const Stage = forwardRef<StageHandle, Props>(function Stage({ scene, hint
 
   const view = (what: 'fit' | 'in' | 'out' | 'full') => board.current?.view(what);
   const moving = scene.flow !== null && Object.values(scene.flow.rate).some((r) => r > 0);
+  const cut = moving && Object.values(scene.flow!.inside).some((n) => n / perCube > PILE);
+  const speed = `Shown at 1/${SLOW} speed. ${perCube === 1 ? 'Each cube is 1 request.' : `Each cube is ${perCube.toLocaleString('en-US')} requests.`}${cut ? ' Tall piles are cut short.' : ''}`;
   return (
     <main className="stage">
       <div className="board" ref={host} />
       {missing && <p className="missing" role="alert">This browser cannot show 3D graphics (WebGL is off), so the board cannot be drawn. Turn on hardware acceleration, or open sydes in another browser.</p>}
-      <p className="say" role="status" data-problem={message?.problem || undefined}>{message?.text ?? (moving ? `Shown at 1/${SLOW} speed. ${perCube === 1 ? 'Each cube is 1 request.' : `Each cube is ${perCube.toLocaleString('en-US')} requests.`}` : hint)}</p>
+      <p className="say" role="status" data-problem={message?.problem || undefined}>{message?.text ?? (moving ? speed : hint)}</p>
       <div className="tools" role="toolbar" aria-label="View">
         <div className="group">
           <button className="btn" aria-pressed={tool === 'turn'} title="Dragging empty space turns the board" onClick={() => setTool('turn')}>Turn</button>

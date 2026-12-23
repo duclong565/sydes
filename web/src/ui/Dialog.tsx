@@ -4,8 +4,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
-    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
-    return () => d.close?.();
+    // Not closed on unmount: that would report a close to the next one React mounts.
+    if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
   }, []);
   return (
     <dialog ref={ref} aria-label={title} onClose={onClose} onCancel={onClose}>

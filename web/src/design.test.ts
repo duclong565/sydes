@@ -85,6 +85,14 @@ describe('graph', () => {
 });
 
 describe('free spot', () => {
+  it('continues the line to the right, so a cable can run straight', () => {
+    let d = emptyDesign();
+    const g = d.places[GEN]!;
+    const one = freeSpot(d, 'service')!;
+    expect(one).toEqual({ x: g.x + SIZE.gen.w + 2, z: g.z });
+    d = { ...d, nodes: [node('a', 'service')], places: { ...d.places, a: one } };
+    expect(freeSpot(d, 'kafka')).toEqual({ x: one.x + SIZE.service.w + 2, z: g.z });
+  });
   it('leaves a square around every part, and gives up on a full board', () => {
     let d = emptyDesign();
     for (let i = 0; i < 6; i++) {

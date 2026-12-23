@@ -6,14 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **System Design Sandbox (sydes)** — drag-and-drop system-architecture simulation. Users wire services visually, press Run, and real Docker containers spin up under k6 load with live per-service status/logs.
 
-Status: 🟢 **Engine + full UI epic complete.** The orchestration engine + two Go images + the **agent + browser SPA** (not Electron — see Architecture) are all done and merged. UI bricks 1–4 are in: agent HTTP API, React Flow canvas, run/teardown UX + logs, and **live per-node metric badges over WebSocket**. Several post-epic features have also shipped: edge-legality (default-deny), service→service upstream cascade, DB write-visibility badges, and a Kafka partitions field. Post-epic remaining: cloud hosting + WebSocket relay + `npx sds-agent` packaging.
+Status: 🟢 **Engine + full UI epic complete.** The orchestration engine + two Go images + the **agent + browser SPA** (not Electron — see Architecture) are all done and merged. The UI is a **3D brick workbench** (three.js): build on a board, start, send traffic, and see every part's real live number and log. Several post-epic features have also shipped: edge-legality (default-deny), service→service upstream cascade, live DB writes, and a Kafka partitions field. Post-epic remaining: cloud hosting + WebSocket relay + `npx sds-agent` packaging.
 
 ## Architecture
 
 **Agent-first, local-only, hybrid-ready** (this replaced the original Electron plan). The engine needs the local Docker socket + subprocesses + filesystem, which a browser can't touch — so a local Node **agent** wraps the engine and exposes it over HTTP+JSON to a browser SPA.
 
 ```
-web/  — browser SPA (React + React Flow canvas + Tailwind + Zustand)
+web/  — browser SPA (React + three.js board + Zustand)
    │  HTTP + JSON   (dev: Vite :5173 proxies /api → agent :8787)
 src/agent/  — Fastify "sds-agent" wrapping the engine
    │  in-process calls
@@ -35,13 +35,13 @@ Docker runtime (isolated bridge network per experiment)
 
 | Layer | Choice |
 |-------|--------|
-| Browser SPA | React + React Flow (`@xyflow/react`) + Tailwind v4 + Zustand (in `web/`, its own package) |
+| Browser SPA | React + three.js + Zustand + one plain stylesheet (in `web/`, its own package) |
 | Local agent | Fastify (`src/agent/`), runs via `tsx` |
 | Engine | TypeScript (ESM, Node) — compiler + controller + k6 runner + metrics |
 | Docker integration | dockerode + `docker compose` CLI (spawned via a `Runner` seam) |
 | Custom service images | Go (scratch, `CGO_ENABLED=0`) — `sds/microservice`, `sds/worker` |
 | Load generator | k6 (one-shot `grafana/k6:0.49.0`); load targets are per-node `config.loadRate` (service/lb only); one tagged scenario per target; results are per-target (target vs achieved RPS + dropped iterations, saturation-highlighted) + a total row |
-| Metrics | dockerode `container.stats` (CPU%/mem) + per-db write count, **streamed to the canvas over a `@fastify/websocket` channel** (`GET /api/metrics/:runId`). **No Prometheus/cAdvisor.** |
+| Metrics | dockerode `container.stats` (CPU%/mem) + per-db write count, **streamed to the board over a `@fastify/websocket` channel** (`GET /api/metrics/:runId`). **No Prometheus/cAdvisor.** |
 | Tests | vitest (root engine/agent + `web/`), gated real-Docker smokes |
 
 ## Repo Layout
@@ -49,7 +49,11 @@ Docker runtime (isolated bridge network per experiment)
 - `src/compiler/` — Graph Compiler (`compile(graph, load?)` → `{compose, nginx?, k6?}`), node handlers + generators.
 - `src/engine/` — `ExperimentController`, `K6Runner`, `MetricsCollector`, `Runner` seam, `sim` CLI.
 - `src/agent/` — Fastify `buildServer(deps)` + run lifecycle (in-memory `RunStore`).
-- `web/` — Vite/React SPA (separate `package.json`).
+- `web/` — Vite/React SPA (separate `package.json`):
+  - `design.ts` + `store.ts` — the drawing: parts, places, cables, goal, undo. The traffic generator is a part only here; its cables are stored as `loadRate` on the target. `toGraph` / `fromGraph` translate to the engine's graph.
+  - `live.ts` + `live-store.ts` — turns two frames into rates and each part's main number. Unknown is `null` and shown as "No live data", never 0.
+  - `use-run.ts`, `use-compile.ts`, `verdict.ts` — run lifecycle, the compiler as the only judge of what may start, the sentence under Result.
+  - `board/` — the three.js board; knows nothing of React. `ui/` — the panels around it.
 - `images/microservice`, `images/worker` — Go images.
 - `examples/` — bundled graph JSON (saga, saga-db, lb-scaling, service-pair).
 - `docs/superpowers/{specs,plans}/`, `docs/prd/` — design specs + implementation plans (per brick).
@@ -96,7 +100,7 @@ Both images log failures at most once per second and kind (`error: 40 requests f
 - **apache/kafka:3.7.2** (NOT `latest`/4.x — 4.x breaks kafka-go v0.4.51 consumer groups); KRaft single-node env.
 - **Isolated networks**: each experiment gets its own Docker bridge network; container names are the DNS hostnames. Compose network name is doubled: `sds-<id>_sds-<id>-net`.
 - **Go not on PATH** in this env: prefix Go commands with `export PATH="$PATH:/usr/local/go/bin"`. Worker module is `go 1.25` (pgx); microservice `go 1.23`.
-- **Metrics mapping**: `container.stats` CPU%/mem → per-node badges (live over the metrics WebSocket); per-db `n_tup_ins` → Writes/Δ badge + Metrics-table columns; k6 per-target `http_req_duration`/`http_reqs` → per-target results table (target vs achieved RPS, dropped iterations, saturation highlight) + total row.
+- **Metrics mapping**: running totals of each service, worker, Kafka and db → live numbers on the board and in the side panel; `container.stats` CPU%/mem → "CPU and memory" in the side panel; k6 per-target results → Result and its Details table. Numbers show only when the drawing on the board is the design that is running (`experimentId`).
 
 ## Commands
 
@@ -107,6 +111,7 @@ npm run sim <graph.json> [--load --metrics --keep]   # run an experiment from th
 npm run dev              # agent (tsx watch) + Vite SPA together (Vite proxies /api → :8787)
 npm run agent:dev        # just the agent on :8787
 npm --prefix web run test    # SPA component tests (RTL)
+npm --prefix web run typecheck   # tsc --noEmit (web)
 npm --prefix web run build   # build the SPA → web/dist (agent serves it when present)
 docker build -t sds/microservice:3 ./images/microservice
 docker build -t sds/worker:2 ./images/worker
@@ -125,4 +130,5 @@ RUN_DOCKER=1 npx vitest run <file>.smoke.test.ts     # gated real-Docker smokes
 - ✅ Engine: Graph Compiler, Docker Controller, LB routing, k6 Runner, Metrics Collector, Go images, Saga (kafka→worker→postgres) chain, robustness cleanup.
 - ✅ UI epic bricks 1–4: agent HTTP API + SPA shell; React Flow canvas → graph JSON; run/teardown UX + warmup + Logs tab; **live per-node metric badges over WebSocket** (Metrics drawer tab, the project's first WebSocket).
 - ✅ Post-epic features: edge-legality (default-deny allowlist) + service→service upstream cascade; DB write-visibility badges (`n_tup_ins` over the metrics WS); Kafka partitions field (`--partitions N` + consumer-balance hint); Stop works on an errored run; **per-service load targeting** (`config.loadRate` on service/lb nodes, one tagged k6 scenario per target, per-target results table with saturation highlight).
+- ✅ 3D brick workbench: replaces the React Flow canvas, Inspector and drawer; live numbers per part, log per part, goal and verdict.
 - ⬜ Post-epic remaining: cloud SPA hosting + WebSocket relay + token pairing + `npx sds-agent` packaging.

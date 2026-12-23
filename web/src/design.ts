@@ -111,8 +111,12 @@ export function fits(d: Design, id: string, x: number, z: number, kind = kindOf(
   return [GEN, ...d.nodes.map((n) => n.id)].every((o) => o === id || !d.places[o] || apart({ x, z }, kind, d.places[o], kindOf(d, o)!, gap));
 }
 
-/** The first place with an empty square on every side. */
+/** Next to the newest part, in the direction the data flows; otherwise the first place with an empty square on every side. */
 export function freeSpot(d: Design, kind: PartKind): Place | null {
+  const newest = d.nodes.filter((n) => d.places[n.id]).at(-1)?.id ?? GEN;
+  const at = d.places[newest];
+  const next = at && { x: at.x + SIZE[kindOf(d, newest)!].w + 2, z: at.z };
+  if (next && fits(d, '', next.x, next.z, kind, 1)) return next;
   for (let z = 0; z < d.board.h; z++) for (let x = 0; x < d.board.w; x++) if (fits(d, '', x, z, kind, 1)) return { x, z };
   return null;
 }

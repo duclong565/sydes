@@ -20,7 +20,7 @@ h2 { font-size: 16px; font-weight: 750; }
 .btn.main:active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
 .btn.square { width: 40px; padding: 0; }
 .btn.small { height: 30px; padding: 0 12px; }
-.btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.btn[aria-pressed="true"], .btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--ink); color: #fff; }
 .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .group { display: flex; }
 .group > * + * { margin-left: -1.8px; }

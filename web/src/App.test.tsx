@@ -71,7 +71,7 @@ async function running(over: object = {}, more: Record<string, unknown> = {}) {
   draw(saga);
   serve({ ...live(over), ...more });
   render(<App />);
-  await screen.findByText('3 containers running');
+  await screen.findByText(/^3 containers running/);
 }
 
 describe('building', () => {
@@ -86,6 +86,7 @@ describe('building', () => {
   it('can be done with the keyboard alone', async () => {
     render(<App />);
     for (const name of ['Service', 'Kafka', 'Worker']) { button(name).focus(); await userEvent.keyboard('{Enter}'); }
+    expect(new Set(scene().parts.map((p) => p.z)).size).toBe(1); // one line, left to right
     pick(GEN);
     await userEvent.click(button('Connect'));
     pick(nodes()[0]!.id);
@@ -188,7 +189,7 @@ describe('starting', () => {
     draw(saga);
     serve({ '/api/runs': [{ runId: 'saga', state: 'starting', graph: saga }], '/api/status/': { state: 'starting', services: services.slice(0, 1) } });
     render(<App />);
-    expect(await screen.findByText('1 of 3 containers ready')).toBeInTheDocument();
+    expect(await screen.findByText(/^1 of 3 containers ready/)).toBeInTheDocument();
     expect(scene().parts.map((p) => p.lamp)).toEqual([undefined, 'on', 'wait', 'wait']);
     expect(button('Cancel')).toBeEnabled();
   });
@@ -223,7 +224,7 @@ describe('changing a running system', () => {
   it('locks traffic until the change runs, and Discard puts the drawing back', async () => {
     await running();
     act(() => useDesign.getState().config('o', { latencyMs: 480 }));
-    expect(await screen.findByText('Your changes are not running yet')).toBeInTheDocument();
+    expect(await screen.findByText(/^Your changes are not running yet/)).toBeInTheDocument();
     expect(button('Send traffic')).toBeDisabled();
     pick('o');
     expect(screen.getByText('Still running with the old settings.')).toBeInTheDocument();

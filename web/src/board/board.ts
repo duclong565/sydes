@@ -158,7 +158,10 @@ export class Board {
 
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, { enableDamping: !calm, dampingFactor: 0.09, minZoom: ZOOM.min, maxZoom: ZOOM.max, minPolarAngle: 0.15, maxPolarAngle: 1.38, zoomToCursor: true });
-    this.controls.addEventListener('start', () => { this.followsBoard = false; });
+    let before = '';
+    const pose = () => [this.camera.zoom, ...this.camera.position.toArray()].map((n) => n.toFixed(2)).join();
+    this.controls.addEventListener('start', () => { before = pose(); });
+    this.controls.addEventListener('end', () => { if (pose() !== before) this.followsBoard = false; });
     this.controls.addEventListener('change', () => this.wake());
 
     const { signal } = this.off;
