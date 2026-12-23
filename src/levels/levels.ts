@@ -1,4 +1,7 @@
+import { FIVE } from './level-05.js';
+import { SIX } from './level-06.js';
 import { SEVEN } from './level-07.js';
+import { TWELVE } from './level-12.js';
 import { balancer, build, service } from './kit.js';
 import type { Level } from './types.js';
 
@@ -49,5 +52,8 @@ export const LEVELS: Level[] = [
     solution: build('lb-1>search-1 lb-1>search-2 search-1>catalog-1 search-2>catalog-1'),
     wrong: [{ name: 'two catalogs, one search', build: build('lb-1>catalog-1 lb-1>catalog-2 catalog-1>search-1 catalog-2>search-1') }, { name: 'one of each', build: build('search-1>catalog-1') }],
   },
+  FIVE,
+  SIX,
   SEVEN,
+  TWELVE,
 ];

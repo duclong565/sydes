@@ -28,7 +28,7 @@ describe.skipIf(!process.env.RUN_DOCKER)('levels on real docker', () => {
         await rec.levelTask;
         const o = rec.outcome;
         got.push(o?.result ?? rec.error ?? 'nothing');
-        console.log(`level ${level.id} ${name}: ${o?.result} ${o?.avgMs?.toFixed(0)} ms, ${((o?.refused ?? 0) * 100).toFixed(1)}% refused${o?.jam ? `, ${o.jam.nodeId} got ${o.jam.perSec.toFixed(0)}/s, turned away ${o.jam.refusedPerSec.toFixed(0)}/s, own ${o.jam.ownMs.toFixed(0)} ms` : ''}`);
+        console.log(`level ${level.id} ${name}: ${o?.result} ${o?.avgMs?.toFixed(0)} ms, ${((o?.refused ?? 0) * 100).toFixed(1)}% refused${o?.jam ? `, ${o.jam.nodeId} got ${o.jam.perSec.toFixed(0)}/s, turned away ${o.jam.refusedPerSec.toFixed(0)}/s, own ${o.jam.ownMs.toFixed(0)} ms` : ''}${o?.behind ? `, ${o.behind.nodeId} fell behind, ${o.behind.waiting} waiting` : ''}${o?.work ? `, ${o.work.map((w) => `${w.brick} ${w.done}/${w.of}`).join(' ')}` : ''}`);
       }
       expect([name, ...got]).toEqual([name, ...Array(times).fill(want)]);
     };

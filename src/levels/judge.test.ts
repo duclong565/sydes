@@ -48,7 +48,8 @@ describe('judge', () => {
     const run = (over: Partial<LoadResult>) => judge(both, graph, { ...load(), queues: queue(), consumed: { 'w-1': 1000, 'v-1': 990 }, ...over });
     it('passes when they keep up and each kind did everything', () => { expect(run({})).toMatchObject({ result: 'passed', work: [{ brick: 'w', done: 1000, of: 1000 }, { brick: 'v', done: 990, of: 1000 }] }); });
     it('fails when one kind saw only a part', () => { expect(run({ consumed: { 'w-1': 500, 'v-1': 500 } })).toMatchObject({ result: 'failed', work: [{ done: 500 }, { done: 500 }] }); });
-    it('names the fullest worker when they fall behind', () => { expect(run({ queues: queue(true), consumed: { 'w-1': 480, 'v-1': 500 } })).toMatchObject({ result: 'failed', behind: { nodeId: 'w-1', perSec: 48, waiting: 90 } }); });
+    it('names the fullest worker when they fall behind', () => { expect(run({ queues: queue(true), consumed: { 'w-1': 480, 'v-1': 500 } })).toMatchObject({ result: 'failed', behind: { nodeId: 'w-1', perSec: 48, waiting: 90, idle: 0 } }); });
+    it('counts the workers that got nothing', () => { expect(run({ queues: queue(true), consumed: { 'w-1': 910, 'v-1': 0 } }).behind).toMatchObject({ nodeId: 'w-1', idle: 1 }); });
     it('does not count when the workers could not be read', () => {
       expect(run({ queues: undefined }).result).toBe('unclear');
       expect(run({ consumed: { 'w-1': 1000 } }).result).toBe('unclear');

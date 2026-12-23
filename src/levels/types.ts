@@ -44,7 +44,7 @@ export interface Outcome {
   avgMs: number | null;
   refused: number | null; // share of all requests, 0-1
   jam?: Jam;
-  behind?: { nodeId: string; perSec: number; waiting: number }; // the worker that could not keep up
+  behind?: { nodeId: string; perSec: number; waiting: number; idle: number }; // the worker that could not keep up; idle: how many beside it got nothing
   work?: { brick: string; done: number; of: number }[];          // for `every`
   problem?: string;       // why there is no measurement at all
 }

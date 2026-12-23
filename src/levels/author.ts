@@ -3,7 +3,7 @@ import { TRAFFIC, type Brick, type Build, type Level } from './types.js';
 
 /* Arithmetic for people who write levels, and for levels.test.ts. Players never see it, the judge never uses it. */
 
-const PUBLISH_MS = 5; // about what handing an event to Kafka takes
+const PUBLISH_MS = 10; // measured: 8 to 12 ms at low traffic, less when it is busy
 const WRITE_MS = 3;   // and a row to the database
 
 export const brickOf = (level: Level, id: string): Brick => level.bricks.find((b) => b.key === id.replace(/-\d+$/, ''))!;

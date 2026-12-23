@@ -29,7 +29,7 @@ function story(level: Level, d: Design, o: Outcome): [title: string, detail: str
   if (o.result === 'unclear') return ['Not measured', o.problem ?? 'Your computer was too busy to measure this fairly. This run does not count.'];
   if (o.result === 'passed') return ['Goal reached', `${num(level.traffic.rate * level.traffic.durationSec)} requests sent. ${level.sources?.some((s) => s.mayFail) ? 'The ones that count were' : 'They were'} answered in ${num(o.avgMs ?? 0)} ms on average.`];
   const { jam, behind } = o;
-  if (behind) return [`${labelOf(d, behind.nodeId)} fell behind`, `It finished ${num(behind.perSec)} events a second. ${num(behind.waiting)} were still waiting in the queue.`];
+  if (behind) return [`${labelOf(d, behind.nodeId)} fell behind`, `It finished ${num(behind.perSec)} events a second. ${num(behind.waiting)} were still waiting in the queue.${behind.idle ? ` ${behind.idle === 1 ? 'One worker' : `${behind.idle} workers`} got nothing to do.` : ''}`];
   const missed = o.work?.filter((w) => w.done < w.of * ALL).sort((a, b) => a.done - b.done)[0];
   if (missed) return [`${nameOf(level, missed.brick)} did not see every request`, `It handled ${num(missed.done)} of ${num(missed.of)}.`];
   const full = (o.refused ?? 0) > MAX_REFUSED;

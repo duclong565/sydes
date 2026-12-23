@@ -85,7 +85,7 @@ export interface Level {
 }
 export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number; waitMs: number }
 export interface Outcome { result: 'passed' | 'failed' | 'unclear'; avgMs: number | null; refused: number | null; jam?: Jam; problem?: string;
-  behind?: { nodeId: string; perSec: number; waiting: number };
+  behind?: { nodeId: string; perSec: number; waiting: number; idle: number };
   work?: { brick: string; done: number; of: number }[];
 }
 

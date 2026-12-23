@@ -49,10 +49,11 @@ export function judge(level: Pick<Level, 'goalMs' | 'traffic' | 'sources' | 'kee
   const late = level.keepUp ? queues.filter((q) => q.behind).sort((a, b) => b.grew - a.grew)[0] : undefined;
   // The fullest worker on that Kafka is the one that holds it up.
   const busy = (id: string) => consumed[id]! * (level.bricks.find((b) => b.key === id.replace(/-\d+$/, ''))?.latencyMs ?? 0);
-  const slowest = late && graph.edges.filter((e) => e.target === late.nodeId && consumed[e.source] !== undefined).map((e) => e.source).sort((a, b) => busy(b) - busy(a))[0];
+  const readers = late ? graph.edges.filter((e) => e.target === late.nodeId && consumed[e.source] !== undefined).map((e) => e.source).sort((a, b) => busy(b) - busy(a)) : [];
+  const slowest = readers[0];
   const failed = late !== undefined || work?.some((w) => w.done < w.of * ALL);
   return {
     result: failed ? 'failed' : 'passed', ...numbers, ...(work ? { work } : {}),
-    ...(late && slowest ? { behind: { nodeId: slowest, perSec: consumed[slowest]! / durationSec, waiting: late.grew } } : {}),
+    ...(late && slowest ? { behind: { nodeId: slowest, perSec: consumed[slowest]! / durationSec, waiting: late.grew, idle: readers.filter((id) => consumed[id] === 0).length } } : {}),
   };
 }
