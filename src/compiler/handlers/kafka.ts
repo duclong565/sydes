@@ -18,17 +18,19 @@ export const kafkaHandler: NodeHandler = {
   },
   compile(node, index) {
     const name = slugify(node.label);
-    const hasWorker = index.inEdges(node.id).some((e) => index.nodeMap.get(e.source)?.type === 'worker');
+    const workers = new Set(index.inEdges(node.id).map((e) => e.source).filter((id) => index.nodeMap.get(id)?.type === 'worker')).size;
+    const partitions = node.config?.partitions ?? 1;
     // Build a healthcheck that:
     //   1. verifies kafka is up (--list)
     //   2. creates the topic (--create --if-not-exists)
-    //   3. verifies the workers' consumer group is active (so up --wait blocks until workers are consuming)
-    // Every worker on this topic shares the group the image names after it.
-    const groupCheck = `/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list 2>/dev/null | grep -qx 'sds-${name}'`;
+    //   3. waits until every worker joined and every partition has a reader (so up --wait blocks until
+    //      all of them consume; a group that merely exists may still leave partitions without one)
+    // Every worker on this topic shares the group the image names after it. Columns: group, member, host, client, #partitions.
+    const groupCheck = `/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --members --group sds-${name} 2>/dev/null | awk '$$1 == g { m++; p += $$5 } END { exit !(m == ${workers} && p == ${partitions}) }' g=sds-${name}`;
     const healthCmd = [
       `/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list`,
-      `/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic ${name} --partitions ${node.config?.partitions ?? 1} --replication-factor 1`,
-      ...(hasWorker ? [groupCheck] : []),
+      `/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic ${name} --partitions ${partitions} --replication-factor 1`,
+      ...(workers > 0 ? [groupCheck] : []),
     ].join(' && ') + ' || exit 1';
     return {
       name,

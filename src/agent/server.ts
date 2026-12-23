@@ -14,7 +14,7 @@ import { MetricsCollector, DockerodeStatsSource, type StatsSource } from '../eng
 import { RunStore } from './runs.js';
 import { ExperimentController } from '../engine/controller.js';
 import { K6Runner, type K6Result } from '../engine/k6-runner.js';
-import { keptUp } from './backlog.js';
+import { consumedBy, keptUp } from './backlog.js';
 import { parseLogs } from './logs.js';
 import { diffTimings, scrape, type Samples } from './node-timing.js';
 import { runExperiment } from './run-experiment.js';
@@ -176,7 +176,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
     // A fresh reading: one that is already running may have started before the last requests ended.
     const after = await scrape(deps.runner, rec.id, rec.graph);
     const { perNode, complete } = diffTimings(before, after, rec.graph.nodes);
-    return { ...result, startedAt, perNode, perNodeComplete: complete, queues: keptUp(rec.graph, before, during, after) };
+    return { ...result, startedAt, perNode, perNodeComplete: complete, queues: keptUp(rec.graph, before, during, after), consumed: consumedBy(rec.graph, before, after) };
   }
 
   /** Starts one load. `done` is its result, or undefined when it was stopped early. */
@@ -238,7 +238,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
   const levelOf = (req: { params: unknown }): Level | undefined => LEVELS.find((l) => String(l.id) === (req.params as { id: string }).id);
   const buildOf = (req: { body: unknown }): unknown => (req.body as { build?: unknown } | null)?.build;
 
-  app.get('/api/levels', async () => LEVELS.map(({ solution: _solution, wrong: _wrong, ...level }) => level));
+  app.get('/api/levels', async () => LEVELS.map(({ solution: _solution, alsoRight: _alsoRight, wrong: _wrong, ...level }) => level));
 
   app.post('/api/levels/:id/check', async (req, reply) => {
     const level = levelOf(req);
@@ -270,7 +270,7 @@ export function buildServer(deps: AgentDeps): AgentServer {
     if ('code' in started) return unclear(JSON.stringify(started.body));
     try {
       const result = await started.done;
-      if (result) rec.outcome = judge(level, result);
+      if (result) rec.outcome = judge(level, rec.graph, result);
     } catch (err) { unclear(err instanceof Error ? err.message : String(err)); }
   }
 

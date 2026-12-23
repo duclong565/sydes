@@ -25,7 +25,8 @@ export interface Graph {
   edges: GraphEdge[];
 }
 
-export interface LoadTarget { nodeId: string; rate: number; bodyKb?: number }
+/** `aside`: left out of the per-second results. */
+export interface LoadTarget { nodeId: string; rate: number; bodyKb?: number; aside?: true }
 export interface LoadConfig { durationSec: number; targets: LoadTarget[]; perSecond?: boolean }
 
 export interface LoadTargetResolved { slug: string; targetRps: number }

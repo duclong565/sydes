@@ -1,4 +1,4 @@
-export interface K6Target { slug: string; port: number; rate: number; bodyKb?: number }
+export interface K6Target { slug: string; port: number; rate: number; bodyKb?: number; aside?: true }
 
 const SUB_METRICS: Record<string, string> = {
   http_reqs: 'count>=0',
@@ -51,7 +51,7 @@ export function generateK6(targets: K6Target[], durationSec: number, perSecond =
     .map(
       (t, i) =>
         `export function fn${i}() {\n` +
-        `  http.post('http://${t.slug}:${t.port}/', body${i}, { headers: { 'Content-Type': 'application/json' }${tags} });\n` +
+        `  http.post('http://${t.slug}:${t.port}/', body${i}, { headers: { 'Content-Type': 'application/json' }${t.aside ? '' : tags} });\n` +
         `}`,
     )
     .join('\n');

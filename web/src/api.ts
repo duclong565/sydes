@@ -1,4 +1,4 @@
-import type { Graph, LoadTarget } from './design.js';
+import type { Graph, LoadTarget, NodeType } from './design.js';
 import type { Reading } from './live.js';
 
 export interface ExampleEntry {
@@ -68,17 +68,26 @@ export type CompileResult = { ok: true; output: { compose: string } } | { ok: fa
 export type RunResult = { runId: string; state: string } | { ok: false; errors: Problem[] };
 
 /* ---------- levels ---------- */
-export interface Brick { key: string; type: 'service' | 'lb'; name: string; latencyMs?: number; concurrency?: number; cost?: number; count: number }
+export interface Brick {
+  key: string; type: NodeType; name: string; cost?: number; count: number;
+  latencyMs?: number; concurrency?: number; msPerKb?: number; lanes?: number;
+}
+/** Traffic with a fixed address: one cable from the traffic to `brick`. */
+export interface Source { brick: string; rate: number; bodyKb?: number; mayFail?: true }
 /** Only which bricks and which cables: the agent takes every setting from its own level. */
 export interface Build { parts: { id: string; brick: string }[]; cables: { from: string; to: string }[] }
 export interface Level {
   id: number; chapter: string; title: string; story: string;
-  traffic: { rate: number; durationSec: number };
+  traffic: { rate: number; durationSec: number; bodyKb?: number };
+  sources?: Source[]; keepUp?: true; every?: string[];
   goalMs: number; maxParts?: number; budget?: number;
-  start?: Build; bricks: Brick[]; hints: string[];
+  must?: string[][]; start?: Build; bricks: Brick[]; hints: string[];
 }
 export interface Jam { nodeId: string; perSec: number; refusedPerSec: number; ownMs: number }
-export interface Outcome { result: 'passed' | 'failed' | 'unclear'; avgMs: number | null; refused: number | null; jam?: Jam; problem?: string }
+export interface Outcome { result: 'passed' | 'failed' | 'unclear'; avgMs: number | null; refused: number | null; jam?: Jam; problem?: string;
+  behind?: { nodeId: string; perSec: number; waiting: number };
+  work?: { brick: string; done: number; of: number }[];
+}
 
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;

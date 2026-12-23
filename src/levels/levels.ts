@@ -1,18 +1,7 @@
-import { TRAFFIC, type Brick, type Build, type Level } from './types.js';
+import { SEVEN } from './level-07.js';
+import { balancer, build, service } from './kit.js';
+import type { Level } from './types.js';
 
-const service = (key: string, name: string, latencyMs: number, concurrency: number, count: number, cost?: number): Brick =>
-  ({ key, type: 'service', name, latencyMs, concurrency, count, ...(cost ? { cost } : {}) });
-const balancer = (cost?: number): Brick => ({ key: 'lb', type: 'lb', name: 'Balancer', count: 1, ...(cost ? { cost } : {}) });
-
-/** 'lb-1>desk-1 lb-1>desk-2'; the first part named receives the traffic. */
-function build(cables: string): Build {
-  const pairs = cables.split(' ').map((c) => c.split('>'));
-  const ids = [...new Set(pairs.flat())];
-  return {
-    parts: ids.map((id) => ({ id, brick: id.replace(/-\d+$/, '') })),
-    cables: [{ from: TRAFFIC, to: ids[0]! }, ...pairs.filter((p) => p.length === 2).map(([from, to]) => ({ from: from!, to: to! }))],
-  };
-}
 const row = (...keys: string[]) => ({ name: keys.join(', then '), build: build(keys.slice(1).map((k, i) => `${keys[i]}-1>${k}-1`).join(' ')) });
 const CHAPTER = 'Hold the rush';
 
@@ -60,4 +49,5 @@ export const LEVELS: Level[] = [
     solution: build('lb-1>search-1 lb-1>search-2 search-1>catalog-1 search-2>catalog-1'),
     wrong: [{ name: 'two catalogs, one search', build: build('lb-1>catalog-1 lb-1>catalog-2 catalog-1>search-1 catalog-2>search-1') }, { name: 'one of each', build: build('search-1>catalog-1') }],
   },
+  SEVEN,
 ];

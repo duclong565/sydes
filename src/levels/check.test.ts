@@ -28,6 +28,27 @@ describe('checkBuild', () => {
     ['a step that is skipped', 4, one('catalog'), 'Not every request passes Search'],
     ['one branch that skips a step', 4, { ...solution, cables: solution.cables.filter((c) => c.from !== 'search-2') }, 'Not every request passes Catalog'],
   ])('refuses %s', (_name, id, build, message) => { expect(said(id, build)).toBe(message); });
+  it('knows Kafka, workers and databases', () => {
+    const l = { ...level(1), maxParts: undefined, must: [['mail', 'mailer']], bricks: [
+      { key: 'shop', type: 'service' as const, name: 'Shop', latencyMs: 20, concurrency: 8, count: 1 }, { key: 'mail', type: 'service' as const, name: 'Mail', latencyMs: 300, concurrency: 9, count: 1 },
+      { key: 'kafka', type: 'kafka' as const, name: 'Kafka', lanes: 2, count: 1 }, { key: 'mailer', type: 'worker' as const, name: 'Mailer', latencyMs: 5, count: 2 }, { key: 'other', type: 'worker' as const, name: 'Other', latencyMs: 5, count: 1 }, { key: 'db', type: 'db' as const, name: 'Orders', count: 1 }] };
+    const of = (...pairs: [string, string][]): Build => ({ parts: [...new Set(pairs.flat())].filter((id) => id !== TRAFFIC).map((id) => ({ id, brick: id.replace(/-1$/, '').replace(/-2$/, '') })), cables: pairs.map(([from, to]) => ({ from, to })) });
+    const r = checkBuild(l, of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['mailer-1', 'db-1']));
+    expect(r).toMatchObject({ ok: true, graph: { nodes: [{}, { config: { partitions: 2 } }, { config: { latencyMs: 5 } }, {}], edges: [{ source: 'shop-1', target: 'kafka-1' }, { source: 'mailer-1', target: 'kafka-1' }, { source: 'mailer-1', target: 'db-1' }] } });
+    const message = (b: Build) => { const x = checkBuild(l, b); return x.ok ? 'ok' : x.errors[0]!.message; };
+    // A service does both of its calls; an event reaches one of the workers only.
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'mail-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'other-1']))).toBe('ok');
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['kafka-1', 'other-1']))).toBe('Not every request passes Mail');
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1']))).toMatch(/needs a worker/);
+  });
+  it('gives traffic with a fixed address its own rate and size', () => {
+    const l = { ...level(1), sources: [{ brick: 'desk', rate: 40, bodyKb: 100 }, { brick: 'hall', rate: 90, mayFail: true as const }] };
+    const parts = [{ id: 'desk-1', brick: 'desk' }, { id: 'hall-1', brick: 'hall' }, { id: 'desk-2', brick: 'desk' }];
+    const cable = (to: string) => ({ from: TRAFFIC, to });
+    expect(checkBuild(l, { parts: parts.slice(0, 2), cables: [cable('hall-1'), cable('desk-1')] })).toMatchObject({ ok: true, load: { targets: [{ nodeId: 'desk-1', rate: 40, bodyKb: 100 }, { nodeId: 'hall-1', rate: 90, aside: true }] }, graph: { nodes: [{ config: { loadRate: 40 } }, { config: { loadRate: 90 } }] } });
+    expect(checkBuild(l, { parts: parts.slice(0, 1), cables: [cable('desk-1')] })).toMatchObject({ errors: [{ message: 'The traffic has to reach Hall' }] });
+    expect(checkBuild(l, { parts, cables: parts.map((p) => cable(p.id)) })).toMatchObject({ errors: [{ message: 'The traffic does not go to Desk 2 in this level' }] });
+  });
   it('refuses what is over budget, and a circle', () => {
     expect(said(4, { parts: [...solution.parts, { id: 'catalog-2', brick: 'catalog' }], cables: [...solution.cables.filter((c) => c.from !== 'search-2'), { from: 'search-2', to: 'catalog-2' }] })).toBe('This costs 11. The budget is 9');
     expect(said(4, { parts: solution.parts.slice(1), cables: [{ from: TRAFFIC, to: 'search-1' }, { from: 'search-1', to: 'catalog-1' }, { from: 'catalog-1', to: 'search-2' }, { from: 'search-2', to: 'search-1' }] })).toMatch(/in a loop/);

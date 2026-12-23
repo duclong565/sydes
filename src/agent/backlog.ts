@@ -44,3 +44,10 @@ export function keptUp(graph: Graph, before: Samples, during: Samples[], after: 
   });
   return results.every((r) => r !== undefined) ? (results as QueueResult[]) : undefined;
 }
+
+/** Events each worker took between two readings. */
+export const consumedBy = (graph: Graph, before: Samples, after: Samples): Record<string, number> =>
+  Object.fromEntries(graph.nodes.filter((n) => n.type === 'worker').flatMap((n) => {
+    const [a, b] = [before, after].map((s) => s.workers.get(slugify(n.label))?.consumed);
+    return a === undefined || b === undefined || b < a ? [] : [[n.id, b - a]];
+  }));

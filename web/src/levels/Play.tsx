@@ -16,7 +16,8 @@ import { brickOf, buildOf, graphOf, keyOf, left, put, reopen, setting, spent, st
 import { useProgress } from './store.js';
 import { useLevelRun } from './use-level-run.js';
 
-const MAX_REFUSED = 0.01; // the agent decides with the same number
+const [MAX_REFUSED, ALL] = [0.01, 0.95]; // the agent decides with the same numbers
+const nameOf = (level: Level, key: string): string => level.bricks.find((b) => b.key === key)?.name ?? key;
 const WAIT = 'Wait until this run is over, or stop it.';
 const HINT_NAMES = ['Where to look', 'The idea', 'Show me one step'];
 const percent = (share: number): string => `${share > 0 && share < 0.01 ? '<1' : num(share * 100)}%`;
@@ -25,8 +26,11 @@ const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="tru
 /** What happened, in facts. No advice: that would give the answer away. */
 function story(level: Level, d: Design, o: Outcome): [title: string, detail: string] {
   if (o.result === 'unclear') return ['Not measured', o.problem ?? 'Your computer was too busy to measure this fairly. This run does not count.'];
-  if (o.result === 'passed') return ['Goal reached', `${num(level.traffic.rate * level.traffic.durationSec)} requests sent, answered in ${num(o.avgMs ?? 0)} ms on average.`];
-  const { jam } = o;
+  if (o.result === 'passed') return ['Goal reached', `${num(level.traffic.rate * level.traffic.durationSec)} requests sent. ${level.sources?.some((s) => s.mayFail) ? 'The ones that count were' : 'They were'} answered in ${num(o.avgMs ?? 0)} ms on average.`];
+  const { jam, behind } = o;
+  if (behind) return [`${labelOf(d, behind.nodeId)} fell behind`, `It finished ${num(behind.perSec)} events a second. ${num(behind.waiting)} were still waiting in the queue.`];
+  const missed = o.work?.filter((w) => w.done < w.of * ALL).sort((a, b) => a.done - b.done)[0];
+  if (missed) return [`${nameOf(level, missed.brick)} did not see every request`, `It handled ${num(missed.done)} of ${num(missed.of)}.`];
   const full = (o.refused ?? 0) > MAX_REFUSED;
   if (jam && full && jam.refusedPerSec > 0) return [`${labelOf(d, jam.nodeId)} was full`, `${num(jam.perSec)} requests came in each second. It turned away ${num(Math.max(1, jam.refusedPerSec))} of them.`];
   const title = full || o.avgMs === null ? `${percent(o.refused ?? 1)} of the requests failed` : `${num(o.avgMs)} ms. The goal is under ${num(level.goalMs)}`;
@@ -58,7 +62,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
   const now = useLive((s) => s.now);
   const stage = useRef<StageHandle>(null);
   const held = useRef<Brick | null>(null);
-  const images = useMemo(() => pictures(['service', 'lb']), []);
+  const images = useMemo(() => pictures(['service', 'lb', 'kafka', 'worker', 'db']), []);
 
   const build = useMemo(() => buildOf(d), [d]);
   const key = JSON.stringify(build);
@@ -83,7 +87,8 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
     resize: (w, h) => edit((o) => resized(o, w, h)),
     free: (id, kind, x, z) => fits(board(), id ?? '', x, z, kind),
     may: (from, to) => busy.current ? WAIT
-      : from === GEN && cables(board()).some((c) => c.from === GEN) ? 'The traffic has one cable in this level. Cut the old one first.' : canConnect(board(), from, to),
+      : from === GEN && level.sources && !level.sources.some((s) => to === `${s.brick}-1`) ? `In this level the traffic goes to ${level.sources.map((s) => nameOf(level, s.brick)).join(' and ')}.`
+      : from === GEN && !level.sources && cables(board()).some((c) => c.from === GEN) ? 'The traffic has one cable in this level. Cut the old one first.' : canConnect(board(), from, to),
     smallest: () => smallest(board()),
   };
   useKeys(stage, selected, { select, drop });
@@ -108,7 +113,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
     judged.current = outcome;
     if (outcome.result === 'passed') { mark(level.id, { done: true }); stage.current?.celebrate(); }
     if (outcome.result === 'failed') {
-      if (call && outcome.jam && keyOf(outcome.jam.nodeId) === call) mark(level.id, { called: true });
+      if (call && culprit && keyOf(culprit) === call) mark(level.id, { called: true });
       setFailed((f) => [...f, key]);
     }
   }, [outcome]);
@@ -116,13 +121,15 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
 
   const graph = run.run?.graph;
   const running = live && run.state === 'running';
+  const culprit = outcome?.behind?.nodeId ?? outcome?.jam?.nodeId;
   const scene = useMemo((): BoardScene => ({
     parts: [
       { id: GEN, kind: 'gen', label: KIND_NAME.gen, note: `${num(level.traffic.rate)} requests/s`, ...d.places[GEN]!, dial: level.traffic.rate / 1000 },
       ...d.nodes.map((n) => ({
         id: n.id, kind: n.type, label: n.label, ...d.places[n.id]!,
-        note: noteOf(d, n.id, running && run.busy ? facts(graph!, n.id, now, run.load?.targets ?? []) : null),
-        lamp: outcome?.jam?.nodeId === n.id ? 'bad' as const : live ? lampOf(n, run.run!.id, run.state, run.services) : run.busy ? 'wait' as const : 'off' as const,
+        ...(n.type === 'kafka' ? { lanes: n.config?.partitions ?? 1 } : {}),
+        note: running && run.busy ? noteOf(d, n.id, facts(graph!, n.id, now, run.load?.targets ?? [])) : setting(brickOf(level, n.id)!),
+        lamp: culprit === n.id ? 'bad' as const : live ? lampOf(n, run.run!.id, run.state, run.services) : run.busy ? 'wait' as const : 'off' as const,
       })),
     ],
     cables: cables(d), board: d.board, selected,
@@ -133,7 +140,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
   const gone = run.load ? Math.min(durationSec, Math.max(0, Math.floor((time - run.load.startedAt) / 1000))) : 0;
   const status = !run.busy ? (check.ok ? 'Ready.' : check.message)
     : run.load ? (gone < durationSec ? `Sending traffic, ${gone} of ${durationSec} s` : 'Collecting the results')
-    : run.state === 'running' ? 'Collecting the results' : 'Starting containers';
+    : run.state === 'running' ? 'Collecting the results' : d.nodes.some((n) => n.type === 'kafka') ? 'Starting containers. The queue needs about 15 seconds' : 'Starting containers';
   const hint = level.id === 0 ? coach(d, check, run, outcome, failed.length > 0)
     : run.busy ? (run.load ? 'Watch where the cubes pile up.' : 'Starting your containers.')
     : d.nodes.length === 0 ? 'Drag a brick onto the board, then pull a cable from its white plug.' : '';
@@ -143,15 +150,20 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
   const cable = cables(d).find((c) => c.id === selected);
   const limit = level.budget ?? level.maxParts;
   const used = level.budget ? spent(level, d) : d.nodes.length;
-  const callable = level.bricks.filter((b) => b.type === 'service' && d.nodes.some((n) => keyOf(n.id) === b.key));
+  const callable = level.bricks.filter((b) => (b.type === 'service' || b.type === 'worker') && d.nodes.some((n) => keyOf(n.id) === b.key));
   const measured = outcome && outcome.result !== 'unclear' ? outcome : null;
+  const answers = measured ? measured.avgMs !== null && measured.avgMs <= level.goalMs && (measured.refused ?? 1) <= MAX_REFUSED || null : null;
+  const safe = level.sources?.filter((s) => !s.mayFail).map((s) => nameOf(level, s.brick)).join(' and ');
   const goals: [text: string, ok: boolean | null, now: string][] = [
-    [`Answers in under ${num(level.goalMs)} ms`, measured && measured.avgMs !== null && measured.avgMs <= level.goalMs, measured ? (measured.avgMs === null ? 'none' : `${num(measured.avgMs)} ms`) : ''],
+    [`${level.sources?.some((s) => s.mayFail) ? `${safe} answers` : 'Answers'} in under ${num(level.goalMs)} ms`, measured && measured.avgMs !== null && measured.avgMs <= level.goalMs, measured ? (measured.avgMs === null ? 'none' : `${num(measured.avgMs)} ms`) : ''],
     ['At most 1% refused', measured && (measured.refused ?? 1) <= MAX_REFUSED, measured ? percent(measured.refused ?? 1) : ''],
+    // Looked at only when the answers were fine.
+    ...(level.keepUp ? [['Workers keep up', answers && !outcome?.behind, answers ? (outcome?.behind ? `${num(outcome.behind.waiting)} left` : '') : '']] as typeof goals : []),
+    ...(level.every ?? []).map((k): (typeof goals)[0] => { const w = answers ? outcome?.work?.find((x) => x.brick === k) : undefined; return [`${nameOf(level, k)} sees every request`, w ? w.done >= w.of * ALL : null, w ? percent(Math.min(1, w.done / w.of)) : '']; }),
   ];
   const [title, detail] = outcome ? story(level, d, outcome) : ['', ''];
   const called = outcome?.result === 'failed' && call ? level.bricks.find((b) => b.key === call)?.name : undefined;
-  const right = outcome?.jam && keyOf(outcome.jam.nodeId) === call;
+  const right = culprit !== undefined && keyOf(culprit) === call;
   const alert = problem ?? run.error;
   return (
     <div className="app level">
@@ -178,7 +190,9 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
       <aside className="side" aria-label="The order">
         <h2>The order</h2>
         <p>{level.story}</p>
-        <div className="row"><span>Traffic</span><b>{num(rate)} requests/s for {durationSec} s</b></div>
+        {level.sources
+          ? level.sources.map((s) => <div className="row" key={s.brick}><span>To {nameOf(level, s.brick)}{s.mayFail && ', may fail'}</span><b>{num(s.rate)} requests/s{s.bodyKb ? `, ${s.bodyKb} KB each` : ''}</b></div>)
+          : <div className="row"><span>Traffic</span><b>{num(rate)} requests/s{level.traffic.bodyKb ? `, ${level.traffic.bodyKb} KB each,` : ''} for {durationSec} s</b></div>}
         <ul className="goals">
           {goals.map(([text, ok, value]) => (
             <li key={text} data-ok={ok ?? undefined}>
@@ -202,7 +216,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
             {hints < level.hints.length && <button className="btn" onClick={() => setHints(hints + 1)}>{HINT_NAMES[hints]}</button>}
           </>
         )}
-        <button className="btn" disabled={run.busy} onClick={() => { rebuild(() => startBoard(level)); select(null); }}>Clear board</button>
+        <p><button className="btn" disabled={run.busy} onClick={() => { rebuild(() => startBoard(level)); select(null); }}>{level.start ? 'Start over' : 'Clear board'}</button></p>
       </aside>
       <footer className="dock">
         <section aria-labelledby="dock-run">
@@ -235,7 +249,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
               <div className="act">
                 {outcome.result === 'passed'
                   ? <button className="btn main" onClick={() => { location.hash = next ? `level-${next.id}` : 'levels'; }}>{next ? 'Next level' : 'All levels'}</button>
-                  : outcome.jam && <button className="btn" onClick={() => select(outcome.jam!.nodeId)}>Show {labelOf(d, outcome.jam.nodeId)}</button>}
+                  : culprit && <button className="btn" onClick={() => select(culprit)}>Show {labelOf(d, culprit)}</button>}
               </div>
             </div>
           ) : <p>{run.busy ? 'Measuring.' : 'Run your build to see how it does.'}</p>}

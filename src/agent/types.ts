@@ -14,6 +14,7 @@ export type LoadResult = K6Result & {
   perNode: NodeTiming[];
   perNodeComplete: boolean; // false: some service could not be read, so nobody may be called the slowest
   queues?: QueueResult[];   // absent: could not be measured
+  consumed?: Record<string, number>; // events each worker took; one that could not be read is left out
 };
 export interface LoadInFlight { startedAt: number; durationSec: number; targets: LoadTarget[] }
 

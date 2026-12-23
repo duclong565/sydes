@@ -31,6 +31,6 @@ export const useProgress = create<Progress>()(persist((set) => ({
   },
 }));
 
-/** A level opens when at most one earlier level of its chapter is unsolved. */
+/** One unsolved level per chapter may be left behind. */
 export const isOpen = (levels: Level[], marks: Record<number, Mark>, level: Level): boolean =>
-  levels.filter((l) => l.chapter === level.chapter && l.id < level.id && !marks[l.id]?.done).length <= 1;
+  [...new Set(levels.map((l) => l.chapter))].every((c) => levels.filter((l) => l.chapter === c && l.id < level.id && !marks[l.id]?.done).length <= 1);

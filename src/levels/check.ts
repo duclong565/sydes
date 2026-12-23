@@ -37,10 +37,17 @@ export function checkBuild(level: Level, build: unknown): Checked {
   if (parts.length === 0) return no('Put a brick on the board');
   const entry = next(TRAFFIC);
   if (entry.length === 0) return no('Pull a cable from the traffic to a brick');
-  if (entry.length > 1) return no('The traffic has one cable in this level. Cut the other one');
+  const sources = level.sources ?? [{ brick: '', ...level.traffic }];
+  const feeds = sources.map((s) => (s.brick ? `${s.brick}-1` : entry[0]!));
+  if (level.sources) {
+    const missed = level.sources.find((s) => !entry.includes(`${s.brick}-1`));
+    if (missed) return no(`The traffic has to reach ${bricks.get(missed.brick)!.name}`);
+    const extra = entry.find((id) => !feeds.includes(id));
+    if (extra) return no(`The traffic does not go to ${label(extra)} in this level`, extra);
+  } else if (entry.length > 1) return no('The traffic has one cable in this level. Cut the other one');
   const reached = new Set<string>();
   const visit = (id: string) => { if (!reached.has(id)) { reached.add(id); next(id).forEach(visit); } };
-  visit(entry[0]!);
+  entry.forEach(visit);
   const loose = parts.find((p) => !reached.has(p.id));
   if (loose) return no(`${label(loose.id)} gets no traffic. Connect it or take it off`, loose.id);
   if (level.maxParts && parts.length > level.maxParts) return no(`Use at most ${level.maxParts} ${level.maxParts === 1 ? 'brick' : 'bricks'}`);
@@ -50,20 +57,26 @@ export function checkBuild(level: Level, build: unknown): Checked {
   const graph: Graph = {
     experimentId: runIdOf(level),
     nodes: parts.map((p) => {
-      const { type, latencyMs, concurrency } = brickOf(p.id);
-      const load = p.id === entry[0] ? { loadRate: level.traffic.rate } : {};
-      return { id: p.id, type, label: label(p.id), config: { ...(type === 'service' ? { latencyMs, concurrency } : {}), ...load } };
+      const { type, latencyMs, concurrency, msPerKb, lanes } = brickOf(p.id);
+      const loadRate = sources[feeds.indexOf(p.id)]?.rate;
+      const config = Object.fromEntries(Object.entries({ latencyMs, concurrency, msPerKb, partitions: lanes, loadRate }).filter(([, v]) => v !== undefined));
+      return { id: p.id, type, label: label(p.id), config };
     }),
-    edges: cables.filter((c) => c.from !== TRAFFIC).map((c) => ({ source: c.from, target: c.to })),
+    // A worker subscribes, so in the graph its cable points at Kafka.
+    edges: cables.filter((c) => c.from !== TRAFFIC).map((c) => (brickOf(c.from).type === 'kafka' ? { source: c.to, target: c.from } : { source: c.from, target: c.to })),
   };
-  const load: LoadConfig = { durationSec: level.traffic.durationSec, targets: [{ nodeId: entry[0]!, rate: level.traffic.rate }], perSecond: true };
+  const load: LoadConfig = { durationSec: level.traffic.durationSec, targets: sources.map(({ rate, bodyKb, mayFail }, i) => ({ nodeId: feeds[i]!, rate, ...(bodyKb ? { bodyKb } : {}), ...(mayFail ? { aside: true as const } : {}) })), perSecond: true };
   const compiled = compile(graph, load);
   if (!compiled.ok) return compiled;
 
-  // Counting what each part did would not catch one branch that skips a step, so look at every way through.
+  // A service sends every request down all of its cables; a balancer and Kafka send each one down a single cable.
   for (const group of level.must ?? []) {
-    const skips = (id: string): boolean => !group.includes(brickOf(id).key) && (next(id).length === 0 || next(id).some(skips));
-    if (skips(entry[0]!)) return no(`Not every request passes ${bricks.get(group[0]!)!.name}`);
+    const skips = (id: string): boolean => {
+      if (group.includes(brickOf(id).key)) return false;
+      const to = next(id);
+      return to.length === 0 || (brickOf(id).type === 'service' ? to.every(skips) : to.some(skips));
+    };
+    if (entry.some(skips)) return no(`Not every request passes ${bricks.get(group[0]!)!.name}`);
   }
   return { ok: true, graph, load };
 }
