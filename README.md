@@ -12,7 +12,7 @@
 
 </div>
 
-SyDes is a system design sandbox. You assemble an architecture on a 3D board, and it runs as real Docker containers on your computer, under real load from k6. The numbers on the board are measured, never simulated: when a part cannot be read, it says so.
+SyDes is a system design sandbox. You assemble an architecture on a 3D board, and it runs as real Docker containers on your computer, under real load from k6. The numbers on the board are measured from the containers. When a part cannot be read, it says so.
 
 ## What you can do
 
@@ -35,7 +35,7 @@ SyDes is a system design sandbox. You assemble an architecture on a 3D board, an
 
 ## Quick start
 
-You need **Docker** running and **Node.js 22** or newer.
+You need **Docker** running and **Node.js 22** or newer. Ports 5173 and 8787 must be free, and port 80 if your design has a load balancer.
 
 ```bash
 git clone https://github.com/duclong565/sydes.git
@@ -51,9 +51,9 @@ npm --prefix web install
 npm run dev
 ```
 
-Open <http://localhost:5173>, choose **Open example**, press **Start**, then **Send traffic**. The first start also downloads the Kafka, Postgres, nginx and k6 images. Kafka needs up to 30 seconds to get ready.
+Open <http://localhost:5173>, choose **Open example**, press **Start**, then **Send traffic**. The first start also downloads the Kafka, Postgres, nginx and k6 images. Kafka usually needs 10 to 30 seconds to get ready.
 
-**A first experiment.** Open the example `pair`, set Edge B to 480 ms and the traffic to 200 requests/s. About 96 requests sit inside Edge B at any moment (200 × 0.48). Set it to 20 ms, restart, and only about 4 are left.
+**A first experiment.** Open the example `service-pair`, set Edge B to 480 ms and the traffic to 200 requests/s. About 96 requests sit inside Edge B at any moment (200 × 0.48). Set it to 20 ms, restart, and only about 4 are left.
 
 ## How it works
 
