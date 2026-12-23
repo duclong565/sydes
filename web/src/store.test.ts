@@ -119,3 +119,49 @@ describe('payload sensitivity config', () => {
     expect(useGraphStore.getState().toGraph().nodes[0].config).toEqual({ msPerKb: 0.5, loadBodyKb: 64 });
   });
 });
+
+describe('saved drawing', () => {
+  const KEY = 'sydes-graph';
+  const store = () => useGraphStore.getState();
+  const saved = () => JSON.parse(localStorage.getItem(KEY)!) as { version: number; state: Record<string, unknown> };
+
+  it('saves only what is needed to redraw the canvas', () => {
+    store().addNode('service');
+    const n = store().nodes[0]!;
+    store().onNodesChange([{ id: n.id, type: 'select', selected: true }]);
+    store().setSelected(n.id);
+    expect(saved().version).toBe(1);
+    expect(saved().state).toEqual({
+      experimentId: 'untitled',
+      nodes: [{ id: n.id, type: 'sds', position: n.position, data: n.data }],
+      edges: [],
+    });
+  });
+
+  it('gives a new node an unused id after a reload', async () => {
+    const node = (id: string) => ({ id, type: 'sds', position: { x: 0, y: 0 }, data: { type: 'service', label: id } });
+    localStorage.setItem(KEY, JSON.stringify({ version: 1, state: { experimentId: 'mine', nodes: [node('n1'), node('n3')], edges: [] } }));
+    await useGraphStore.persist.rehydrate();
+    expect(store().experimentId).toBe('mine');
+    store().addNode('service');
+    expect(store().nodes.map((n) => n.id)).toEqual(['n1', 'n3', 'n4']);
+  });
+
+  it.each(['{"state":{"nodes":null},"version":1}', '{broken'])('starts empty when the saved data is unusable: %s', async (raw) => {
+    localStorage.setItem(KEY, raw);
+    await useGraphStore.persist.rehydrate();
+    expect(store().nodes).toEqual([]);
+    expect(store().edges).toEqual([]);
+  });
+
+  it('restoreGraph brings back the given graph and keeps positions', () => {
+    store().loadExample(saga);
+    store().onNodesChange([{ id: 'o', type: 'position', position: { x: 7, y: 9 } }]);
+    store().updateNode('o', { label: 'Renamed' });
+    store().removeNode('p');
+    store().addNode('db');
+    store().restoreGraph(saga);
+    expect(store().toGraph()).toEqual(saga);
+    expect(store().nodes.find((n) => n.id === 'o')!.position).toEqual({ x: 7, y: 9 });
+  });
+});
