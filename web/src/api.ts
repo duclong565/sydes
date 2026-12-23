@@ -34,6 +34,7 @@ export interface TargetResult {
   latencyAvgMs: number;
   latencyP95Ms: number;
   latencyMaxMs: number;
+  saturated: boolean;
 }
 export interface K6Result {
   perTarget: TargetResult[];

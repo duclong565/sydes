@@ -65,7 +65,7 @@ export function Drawer({ open, tab, onToggle, onSelectTab, compose, status, logs
                     </thead>
                     <tbody className="font-mono text-dim">
                       {lastLoad.perTarget.map((t) => {
-                        const saturated = t.achievedRps < t.targetRps;
+                        const { saturated } = t;
                         return (
                           <tr key={t.slug} className={`border-t border-white/5 ${saturated ? 'bg-load/10' : ''}`}>
                             <td className="px-2 py-1 text-left text-ink">{t.slug}</td>

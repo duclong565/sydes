@@ -36,6 +36,18 @@ describe('parseSummary per-target', () => {
   });
 });
 
+describe('parseSummary saturation', () => {
+  it.each([
+    [1000, 5, 4965, false], // 993/s
+    [1000, 5, 4700, true], // 940/s
+    [1000, 5, 4750, false], // exactly 5% short
+    [1, 5, 4, false], // one request short
+  ])('target %i/s for %is with %i requests → saturated %s', (targetRps, durationSec, count, saturated) => {
+    const json = JSON.stringify({ metrics: { 'http_reqs{scenario:a}': { count } } });
+    expect(parseSummary(json, [{ slug: 'a', targetRps }], durationSec).perTarget[0]!.saturated).toBe(saturated);
+  });
+});
+
 class FakeRunner implements Runner {
   calls: string[][] = [];
   result: RunResult = { code: 0, stdout: '', stderr: '' };

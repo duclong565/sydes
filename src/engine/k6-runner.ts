@@ -5,6 +5,9 @@ import type { LoadTargetResolved } from '../compiler/types.js';
 
 const K6_IMAGE = 'grafana/k6:0.49.0'; // pinned (Task 0); --summary-export + tagged sub-metrics depend on it
 
+// k6 starts and ends mid-second, so a healthy run still misses a few requests.
+const SHORTFALL_TOLERANCE = 0.05;
+
 export interface TargetResult {
   slug: string;
   targetRps: number;
@@ -16,6 +19,7 @@ export interface TargetResult {
   latencyAvgMs: number;
   latencyP95Ms: number;
   latencyMaxMs: number;
+  saturated: boolean;    // fell short of the target by more than the tolerance
 }
 
 export interface K6Result {
@@ -39,6 +43,7 @@ export function parseSummary(json: string, targets: LoadTargetResolved[], durati
     const failed = sub('http_req_failed', t.slug);
     const dropped = sub('dropped_iterations', t.slug);
     const requests = num(reqs.count);
+    const expected = t.targetRps * durationSec;
     return {
       slug: t.slug,
       targetRps: t.targetRps,
@@ -50,6 +55,7 @@ export function parseSummary(json: string, targets: LoadTargetResolved[], durati
       latencyAvgMs: num(dur.avg),
       latencyP95Ms: num(dur['p(95)']),
       latencyMaxMs: num(dur.max),
+      saturated: expected - requests > Math.max(1, expected * SHORTFALL_TOLERANCE),
     };
   });
 

@@ -50,8 +50,8 @@ describe('Drawer', () => {
     // checkout is saturated: achieved 38/s + dropped 12/s = target 50/s (the rows reconcile)
     const lastLoad = {
       perTarget: [
-        { slug: 'gateway', targetRps: 200, achievedRps: 200, requests: 2000, dropped: 0, droppedRps: 0, errorRate: 0.002, latencyAvgMs: 9, latencyP95Ms: 18, latencyMaxMs: 61 },
-        { slug: 'checkout', targetRps: 50, achievedRps: 38, requests: 380, dropped: 120, droppedRps: 12, errorRate: 0.014, latencyAvgMs: 22, latencyP95Ms: 40, latencyMaxMs: 96 },
+        { slug: 'gateway', targetRps: 200, achievedRps: 200, requests: 2000, dropped: 0, droppedRps: 0, errorRate: 0.002, latencyAvgMs: 9, latencyP95Ms: 18, latencyMaxMs: 61, saturated: false },
+        { slug: 'checkout', targetRps: 50, achievedRps: 38, requests: 380, dropped: 120, droppedRps: 12, errorRate: 0.014, latencyAvgMs: 22, latencyP95Ms: 40, latencyMaxMs: 96, saturated: true },
       ],
       total: { requests: 2380, targetRps: 250, achievedRps: 238, dropped: 120, droppedRps: 12, errorRate: 0.005 },
     };
@@ -64,6 +64,15 @@ describe('Drawer', () => {
     expect(screen.queryByText('120')).toBeNull();
     expect(screen.getByText('12')).toBeInTheDocument();         // total dropped/s cell
   });
+  it.each([[false, 0], [true, 1]])('warns only when the agent says saturated (%s)', (saturated, warnings) => {
+    const lastLoad = {
+      perTarget: [{ slug: 'edge-a', targetRps: 1000, achievedRps: 993, requests: 4965, dropped: 35, droppedRps: 7, errorRate: 0, latencyAvgMs: 9, latencyP95Ms: 18, latencyMaxMs: 61, saturated }],
+      total: { requests: 4965, targetRps: 1000, achievedRps: 993, dropped: 35, droppedRps: 7, errorRate: 0 },
+    };
+    render(<Drawer open tab="metrics" onToggle={() => {}} onSelectTab={() => {}} compose="" status={null} logs="" metrics={[]} lastLoad={lastLoad} />);
+    expect(screen.queryAllByText(/⚠/)).toHaveLength(warnings);
+  });
+
   it('renders Writes and Δ columns for a db row, — for a non-db row', () => {
     const m = [
       { service: 'order-service', cpuPercent: 12, memMB: 48 },
