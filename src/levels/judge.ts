@@ -5,6 +5,8 @@ import type { Level, Outcome } from './types.js';
 export const MAX_REFUSED = 0.01;
 /** Readings are taken moments apart, so a kind of worker that did everything can come out a little short. */
 const ALL = 0.95;
+/** Share of the events still waiting. Right builds left up to 3.3% on a very busy computer, wrong ones at least 9%. */
+export const CLEARLY_BEHIND = 0.06;
 
 /** Every part that requests from these entries can reach. */
 function reach(graph: Graph, from: string[]): Set<string> {
@@ -45,8 +47,12 @@ export function judge(level: Pick<Level, 'goalMs' | 'traffic' | 'sources' | 'kee
   const workers = graph.nodes.filter((n) => n.type === 'worker');
   if (!queues || workers.some((w) => consumed[w.id] === undefined)) return { result: 'unclear', ...numbers };
   const answered = Math.round(load.perTarget.reduce((s, t) => s + t.requests * (1 - t.errorRate), 0));
+  // A busy computer leaves a short queue behind, or one that starts late. Too few workers leave a long one that always grew.
+  const behind = level.keepUp ? queues.filter((q) => q.behind) : [];
+  const sure = behind.filter((q) => !q.paused && q.grew >= q.published * CLEARLY_BEHIND);
+  if (behind.length > 0 && sure.length === 0) return { result: 'unclear', ...numbers };
   const work = level.every?.map((brick) => ({ brick, of: answered, done: workers.filter((w) => w.id.replace(/-\d+$/, '') === brick).reduce((s, w) => s + consumed[w.id]!, 0) }));
-  const late = level.keepUp ? queues.filter((q) => q.behind).sort((a, b) => b.grew - a.grew)[0] : undefined;
+  const late = sure.sort((a, b) => b.grew - a.grew)[0];
   // The fullest worker on that Kafka is the one that holds it up.
   const busy = (id: string) => consumed[id]! * (level.bricks.find((b) => b.key === id.replace(/-\d+$/, ''))?.latencyMs ?? 0);
   const readers = late ? graph.edges.filter((e) => e.target === late.nodeId && consumed[e.source] !== undefined).map((e) => e.source).sort((a, b) => busy(b) - busy(a)) : [];

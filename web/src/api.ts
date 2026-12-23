@@ -52,7 +52,7 @@ export interface NodeTiming {
   ok: number; failedOwn: number; failedCall: number; failedPublish: number;
   refused: number; // turned away because it was full; not part of requests
 }
-export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean }
+export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean; paused: boolean }
 export interface LoadResult {
   startedAt: number; // tells two loads apart
   perTarget: TargetResult[];

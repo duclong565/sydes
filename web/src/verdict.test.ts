@@ -18,7 +18,7 @@ const timing = (nodeId: string, ownMs: number, over: Partial<NodeTiming> = {}): 
 function result({ errorRate = 0, ...over }: Partial<LoadResult> & { errorRate?: number } = {}): LoadResult {
   return {
     startedAt: 1, perTarget: [target()], perNode: [timing('b', 9), timing('a', 5)], perNodeComplete: true,
-    queues: [{ nodeId: 'k', published: 1000, grew: 0, behind: false }],
+    queues: [{ nodeId: 'k', published: 1000, grew: 0, behind: false, paused: false }],
     total: { requests: 1000, targetRps: 100, achievedRps: 100, dropped: 0, droppedRps: 0, errorRate }, ...over,
   };
 }
@@ -33,7 +33,7 @@ describe('goal', () => {
     ['too slow', result(), 49, /1 ms over goal/],
     ['over 1% failed', result({ errorRate: 0.02 }), 100, /2% failed/],
     ['a full target', result({ perTarget: [target({ saturated: true, achievedRps: 60 })] }), 100, /40 requests\/s were not completed/],
-    ['a worker behind', result({ queues: [{ nodeId: 'k', published: 1000, grew: 300, behind: true }] }), 100, /work piles up/],
+    ['a worker behind', result({ queues: [{ nodeId: 'k', published: 1000, grew: 300, behind: true, paused: false }] }), 100, /work piles up/],
     ['workers not checked', result({ queues: undefined }), 100, /Could not check the workers/],
     ['nothing finished', result({ perTarget: [target({ requests: 0 })] }), 100, /No request was answered/],
   ])('is not reached with %s', (_, r, goal, status) => {
@@ -65,7 +65,7 @@ describe('what is in the way', () => {
     expect(say(result({ errorRate: 0.5 })).title).toBe('Requests are failing');
   });
   it('puts a worker that is behind before a slow service', () => {
-    const r = result({ perNode: [timing('b', 480), timing('a', 5)], queues: [{ nodeId: 'k', published: 1000, grew: 300, behind: true }] });
+    const r = result({ perNode: [timing('b', 480), timing('a', 5)], queues: [{ nodeId: 'k', published: 1000, grew: 300, behind: true, paused: false }] });
     expect(say(r)).toMatchObject({ nodeId: 'w', title: 'Mailer cannot keep up' });
   });
   it('names a service only when it clearly stands out', () => {

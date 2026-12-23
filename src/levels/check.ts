@@ -51,6 +51,9 @@ export function checkBuild(level: Level, build: unknown): Checked {
   const loose = parts.find((p) => !reached.has(p.id));
   if (loose) return no(`${label(loose.id)} gets no traffic. Connect it or take it off`, loose.id);
   if (level.maxParts && parts.length > level.maxParts) return no(`Use at most ${level.maxParts} ${level.maxParts === 1 ? 'brick' : 'bricks'}`);
+  // In the graph a worker's cable points at Kafka, so these would turn into something the compiler allows.
+  const wrong = cables.find((c) => c.from !== TRAFFIC && ((brickOf(c.from).type === 'kafka' && brickOf(c.to).type !== 'worker') || (brickOf(c.from).type === 'worker' && brickOf(c.to).type !== 'db')));
+  if (wrong) return no(`${label(wrong.from)} cannot send to ${label(wrong.to)}`, wrong.from);
   // The service image ignores its database, so this cable would pass `must` with nothing written.
   const idle = cables.find((c) => c.from !== TRAFFIC && brickOf(c.from).type === 'service' && brickOf(c.to).type === 'db');
   if (idle) return no(`Only a worker writes to ${label(idle.to)}. Take the cable from ${label(idle.from)} off`, idle.from);

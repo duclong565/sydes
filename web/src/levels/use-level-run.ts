@@ -87,7 +87,7 @@ export function useLevelRun(levelId: number) {
     return () => { active = false; clearTimeout(timer); };
   }, [run]);
 
-  useLiveFeed(run, seen.state === 'running', seen.load?.targets);
+  useLiveFeed(run, seen.state === 'running' && !seen.outcome, seen.load?.targets);
 
   return { ...seen, run, busy, error, start, stop, dismiss: () => setError(null) };
 }

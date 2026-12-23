@@ -40,6 +40,9 @@ describe('checkBuild', () => {
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'mail-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'other-1']))).toBe('ok');
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['kafka-1', 'other-1']))).toBe('Not every request passes Mail');
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1']))).toMatch(/needs a worker/);
+    // Such cables turn round into an allowed one, and then lead in a circle.
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'shop-1']))).toBe('Kafka cannot send to Shop');
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['mailer-1', 'kafka-1']))).toBe('Mailer 1 cannot send to Kafka');
     // Services do not write to the database, so this cable would only look like the work is done.
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['shop-1', 'db-1']))).toBe('Only a worker writes to Orders. Take the cable from Shop off');
   });

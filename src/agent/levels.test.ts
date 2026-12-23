@@ -28,6 +28,7 @@ class FakeRunner implements Runner {
         ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [[`http_req_failed{sec:${i}}`, { passes: 1, fails: 49, value: share }], [`http_req_duration{sec:${i},expected_response:true}`, { avg: 42 }]]).flat()),
       } }));
     }
+    if (argv.includes('down')) await new Promise((r) => setTimeout(r, 20)); // removing containers takes a moment
     if (this.fail.up && argv.includes('up')) return { code: 1, stdout: '', stderr: 'no such image' };
     return ok(argv.includes('ps') ? '[]' : '');
   }
@@ -116,11 +117,18 @@ describe('levels over HTTP', () => {
     await runs.get('lv_0')!.levelTask;
   });
 
+  it('runs one level at a time, also when two are asked for at once', async () => {
+    const { post, runs } = agent();
+    await post('/api/levels/0/run', { build });
+    await Promise.all([post('/api/levels/1/run', { build: LEVELS[1]!.solution }), post('/api/levels/2/run', { build: LEVELS[2]!.solution })]);
+    expect(runs.active().map((r) => r.id)).toHaveLength(1);
+    await Promise.all(['lv_1', 'lv_2'].map((id) => runs.get(id)?.levelTask));
+  });
   it('removes a level that nobody follows any more, but not one that is watched', async () => {
-    const { post, runs, status } = agent(0, {}, 60);
+    const { post, runs, status } = agent(0, {}, 600);
     await post('/api/levels/0/run', { build });
     await runs.get('lv_0')!.levelTask;
-    for (let i = 0; i < 10; i++) { expect((await status('lv_0')).state).toBe('running'); await new Promise((r) => setTimeout(r, 15)); }
+    for (let i = 0; i < 16; i++) { expect((await status('lv_0')).state).toBe('running'); await new Promise((r) => setTimeout(r, 50)); }
     await vi.waitFor(() => expect(runs.get('lv_0')!.state).toBe('stopped'));
   });
 });

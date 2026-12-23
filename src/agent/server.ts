@@ -250,16 +250,21 @@ export function buildServer(deps: AgentDeps): AgentServer {
     return checked.ok ? { ok: true } : checked;
   });
 
+  let levelTurn: Promise<unknown> = Promise.resolve();
   /** Starts a build, sends the level's traffic once it is up, and judges. `outcome` in the status says how it went. */
   app.post('/api/levels/:id/run', async (req, reply) => {
     const level = levelOf(req);
     if (!level) return reply.code(404).send({ error: 'unknown level' });
     const checked = checkBuild(level, buildOf(req));
     if (!checked.ok) return reply.code(400).send(checked);
-    // One level at a time: another one's containers would take part of the computer.
-    const others = runs.active().filter((r) => LEVELS.some((l) => runIdOf(l) === r.id) && r.id !== runIdOf(level));
-    for (const e of await Promise.all(others.map(teardown))) if (e) return reply.code(500).send({ ok: false, errors: [{ message: e }] });
-    const rec = await launch(checked.graph);
+    // One level at a time: another one's containers would take part of the computer. Requests wait for each other here.
+    const turn = levelTurn.then(async () => {
+      const others = runs.active().filter((r) => LEVELS.some((l) => runIdOf(l) === r.id) && r.id !== runIdOf(level));
+      const failed = (await Promise.all(others.map(teardown))).find((e) => e);
+      return failed ? { code: 500, body: { ok: false, errors: [{ message: failed }] } } : launch(checked.graph);
+    });
+    levelTurn = turn.catch(() => {});
+    const rec = await turn;
     if ('code' in rec) return reply.code(rec.code).send(rec.body);
     rec.levelTask = playLevel(rec, level, checked.load);
     // A closed tab cannot say goodbye, so a level nobody has asked about for a while is removed.

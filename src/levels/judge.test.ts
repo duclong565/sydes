@@ -44,11 +44,13 @@ describe('judge', () => {
   });
   describe('with workers', () => {
     const both = { ...level, keepUp: true as const, every: ['w', 'v'], bricks: [{ key: 'w', type: 'worker' as const, name: 'W', latencyMs: 20, count: 1 }, { key: 'v', type: 'worker' as const, name: 'V', latencyMs: 5, count: 1 }] };
-    const queue = (behind = false) => [{ nodeId: 'k', published: 1000, grew: behind ? 90 : 0, behind }];
+    const queue = (behind = false, paused = false) => [{ nodeId: 'k', published: 1000, grew: behind ? 90 : 0, behind, paused }];
     const run = (over: Partial<LoadResult>) => judge(both, graph, { ...load(), queues: queue(), consumed: { 'w-1': 1000, 'v-1': 990 }, ...over });
     it('passes when they keep up and each kind did everything', () => { expect(run({})).toMatchObject({ result: 'passed', work: [{ brick: 'w', done: 1000, of: 1000 }, { brick: 'v', done: 990, of: 1000 }] }); });
     it('fails when one kind saw only a part', () => { expect(run({ consumed: { 'w-1': 500, 'v-1': 500 } })).toMatchObject({ result: 'failed', work: [{ done: 500 }, { done: 500 }] }); });
     it('names the fullest worker when they fall behind', () => { expect(run({ queues: queue(true), consumed: { 'w-1': 480, 'v-1': 500 } })).toMatchObject({ result: 'failed', behind: { nodeId: 'w-1', perSec: 48, waiting: 90, idle: 0 } }); });
+    it('does not count a run in which the workers only paused', () => { expect(run({ queues: queue(true, true), consumed: { 'w-1': 800, 'v-1': 800 } }).result).toBe('unclear'); });
+    it('does not count a short queue, which a busy computer leaves too', () => { expect(run({ queues: [{ ...queue(true)[0]!, grew: 33 }] }).result).toBe('unclear'); });
     it('counts the workers that got nothing', () => { expect(run({ queues: queue(true), consumed: { 'w-1': 910, 'v-1': 0 } }).behind).toMatchObject({ nodeId: 'w-1', idle: 1 }); });
     it('does not count when the workers could not be read', () => {
       expect(run({ queues: undefined }).result).toBe('unclear');

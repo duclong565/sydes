@@ -3,7 +3,7 @@ import { slugify } from '../compiler/util.js';
 import type { Samples } from './node-timing.js';
 
 export interface Queue { published: number; waiting: number }
-export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean }
+export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean; paused: boolean }
 
 /** Events sent to each Kafka and not yet taken by its workers. A Kafka missing any input is left out. */
 export function queues(graph: Graph, s: Samples): Map<string, Queue> {
@@ -26,6 +26,7 @@ export function queues(graph: Graph, s: Samples): Map<string, Queue> {
 /**
  * Whether the workers kept up during a load: the queue may not grow by more than 1% of what was sent.
  * Judged on the last two readings, so an early hiccup that was caught up does not count.
+ * paused = behind only because of a stop late in the load: workers that are too slow fall back from the start, and further all the time.
  * undefined = could not be measured, also when those readings miss most of the traffic (a very short load).
  */
 export function keptUp(graph: Graph, before: Samples, during: Samples[], after: Samples): QueueResult[] | undefined {
@@ -40,7 +41,11 @@ export function keptUp(graph: Graph, before: Samples, during: Samples[], after: 
     const published = Math.max(...last.map((q) => q!.published)) - first.published;
     if (published < (total.published - first.published) / 2) return undefined;
     const grew = Math.max(...last.map((q) => q!.waiting)) - first.waiting;
-    return { nodeId: k.id, published, grew, behind: grew > Math.max(10, published * 0.01) };
+    const limit = (sent: number) => Math.max(10, sent * 0.01);
+    const seen = during.slice(0, -2).flatMap((s) => queues(graph, s).get(k.id) ?? []).map((q) => ({ sent: q.published - first.published, grew: q.waiting - first.waiting }));
+    const middle = seen.sort((a, b) => Math.abs(a.sent - published / 2) - Math.abs(b.sent - published / 2))[0];
+    const behind = grew > limit(published);
+    return { nodeId: k.id, published, grew, behind, paused: behind && middle !== undefined && (middle.grew <= limit(middle.sent) || middle.grew > grew) };
   });
   return results.every((r) => r !== undefined) ? (results as QueueResult[]) : undefined;
 }

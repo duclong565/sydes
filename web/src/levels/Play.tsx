@@ -39,7 +39,7 @@ function story(level: Level, d: Design, o: Outcome): [title: string, detail: str
     return [`${labelOf(d, jam.nodeId)} was full`, `${num(jam.perSec)} requests came in each second. It turned away ${num(Math.max(1, jam.refusedPerSec))} of them.${held}`];
   }
   const title = full || o.avgMs === null ? `${percent(o.refused ?? 1)} of the requests failed` : `${num(o.avgMs)} ms. The goal is under ${num(level.goalMs)}`;
-  return [title, jam && !full ? `${labelOf(d, jam.nodeId)} keeps every request for ${num(jam.ownMs)} ms.` : 'Not every part could be measured.'];
+  return [title, !jam ? 'Not every part could be measured.' : full ? '' : `${labelOf(d, jam.nodeId)} keeps every request for ${num(jam.ownMs)} ms.`];
 }
 
 /** Level 0 says one thing at a time, and moves on when it is done. */

@@ -1,4 +1,5 @@
 import { checkBuild } from './check.js';
+import { CLEARLY_BEHIND } from './judge.js';
 import { TRAFFIC, type Brick, type Build, type Level } from './types.js';
 
 /* Arithmetic for people who write levels, and for levels.test.ts. Players never see it, the judge never uses it. */
@@ -63,7 +64,12 @@ export function estimate(level: Level, b: Build): Estimate {
         const key = s.w.replace(/-\d+$/, '');
         seen[key] = (seen[key] ?? 0) + (rate / lanes) * Math.min(s.low, s.high);
       }
-      if (level.keepUp && counted.has(id)) { least = Math.max(least, ...shares.map((s) => use(s.w, s.low))); most = Math.max(most, ...shares.map((s) => use(s.w, s.high))); }
+      if (level.keepUp && counted.has(id)) {
+        // Overloaded workers only count as a clear fail when the queue they leave is clearly too long.
+        const waiting = shares.reduce((sum, s) => sum + (s.low / lanes) * Math.max(0, 1 - 1 / use(s.w, s.low)), 0);
+        if (waiting >= CLEARLY_BEHIND * 1.25) least = Math.max(least, ...shares.map((s) => use(s.w, s.low)));
+        most = Math.max(most, ...shares.map((s) => use(s.w, s.high)));
+      }
     }
   }
   const all = entries.reduce((s, e) => s + e.rate, 0);
