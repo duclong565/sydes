@@ -6,7 +6,7 @@ import { useLive } from './live-store.js';
 
 const read = (nodeId: string, at: number, over: Partial<Reading> = {}): Reading => ({ service: nodeId, nodeId, cpuPercent: 1, memMB: 10, at, ...over });
 const http = (over: Partial<Reading> = {}): Partial<Reading> =>
-  ({ finished: 0, busySec: 0, waitSec: 0, inFlight: 0, ok: 0, failedOwn: 0, failedCall: 0, failedPublish: 0, ...over });
+  ({ finished: 0, busySec: 0, waitSec: 0, inFlight: 0, ok: 0, failedOwn: 0, failedCall: 0, failedPublish: 0, refused: 0, lineSec: 0, inLine: 0, ...over });
 const live = (prev: Reading, now: Reading): Live => ({ reading: now, rates: rates(prev, now), seenAt: 0 });
 
 // gateway → a, b; a → k → w, v; w → d
@@ -80,6 +80,20 @@ describe('facts', () => {
     expect(row('l', 'To A', now, [{ nodeId: 'a', rate: 100 }])).toBe('—');
     expect(row('l', 'To B', now, [{ nodeId: 'a', rate: 100 }])).toBe('5/s');
   });
+});
+
+describe('a service with a limit', () => {
+  const limited: Graph = { experimentId: 'x', nodes: [{ id: 'a', type: 'service', label: 'A', config: { concurrency: 4 } }], edges: [] };
+  const at = (over: Partial<Reading>) => ({ a: live(read('a', 0, http()), read('a', 2000, http(over))) });
+  const full = at({ finished: 100, ok: 100, busySec: 10, lineSec: 6, inFlight: 7, inLine: 3, refused: 40 });
+  it('says how many are inside and in line, and how many it turns away', () => {
+    const f = facts(limited, 'a', full, []);
+    expect(f.short).toBe('4 of 4 inside, 3 in line');
+    expect(f.rows).toEqual([['Arriving', '74/s'], ['Own time', '40 ms'], ['In line', '3'], ['Turned away', '20/s'], ['Failing', '0/s']]);
+    expect(facts(limited, 'a', at({ inFlight: 2 }), []).short).toBe('2 of 4 inside');
+  });
+  it('shows no line for a service without a limit', () => { expect(facts(graph, 'a', now, []).rows.map(([n]) => n)).toEqual(['Arriving', 'Own time', 'Failing']); });
+  it('has no numbers when it did not answer', () => { expect(facts(limited, 'a', {}, []).short).toBe('No live data'); });
 });
 
 describe('flow', () => {

@@ -13,14 +13,16 @@ export interface Verdict {
 
 /** Reads one finished load: was the goal reached, and which part is in the way. `graph` is the one it ran on. */
 export function judge(result: LoadResult, graph: Graph, goal: number): Verdict {
-  const requests = result.perTarget.reduce((s, t) => s + t.requests, 0);
-  const avg = requests > 0 ? result.perTarget.reduce((s, t) => s + t.latencyAvgMs * t.requests, 0) / requests : null;
+  // Only answered requests count: a refusal comes back at once and would make a full system look fast.
+  const answered = result.perTarget.map((t) => ({ n: t.answeredAvgMs === null ? 0 : t.requests * (1 - t.errorRate), ms: t.answeredAvgMs ?? 0 }));
+  const count = answered.reduce((s, t) => s + t.n, 0);
+  const avg = count > 0 ? answered.reduce((s, t) => s + t.ms * t.n, 0) / count : null;
   const failed = result.total.errorRate;
   const missed = result.perTarget.filter((t) => t.saturated).reduce((s, t) => s + Math.max(0, t.targetRps - t.achievedRps), 0);
   const behind = result.queues?.filter((q) => q.behind) ?? [];
 
   const wrong =
-    avg === null ? 'No request finished'
+    avg === null ? 'No request was answered'
     : failed > 0.01 ? `average, ${num(failed * 100)}% failed`
     : avg > goal ? `average, ${num(Math.max(1, avg - goal))} ms over goal`
     : result.perTarget.some((t) => t.saturated) ? `average, but ${num(missed)} requests/s were not completed`
@@ -36,9 +38,11 @@ function blame(result: LoadResult, graph: Graph, behind: string[], met: boolean)
 
   if (result.total.errorRate > 0.01) {
     // 500 is the service's own failure. 502 means the one it calls failed, so it is never blamed for that.
-    const most = (k: 'failedOwn' | 'failedPublish') => [...result.perNode].sort((a, b) => b[k] - a[k]).find((t) => t[k] > 0);
+    const most = (k: 'failedOwn' | 'failedPublish' | 'refused') => [...result.perNode].sort((a, b) => b[k] - a[k]).find((t) => t[k] > 0);
     const own = most('failedOwn');
     if (own) return { nodeId: own.nodeId, title: `${name(own.nodeId)} is failing requests`, detail: `${num((own.failedOwn / own.requests) * 100)}% of what it receives comes back as an error. Open the log to see when it happens.` };
+    const full = most('refused');
+    if (full) return { nodeId: full.nodeId, title: `${name(full.nodeId)} is full`, detail: `It turned away ${num((full.refused / (full.requests + full.refused)) * 100)}% of the requests it got. Let it handle more at once, make it faster, or share the work.` };
     const sender = most('failedPublish')?.nodeId;
     const kafka = graph.edges.find((e) => e.source === sender && is(e.target, 'kafka'))?.target;
     if (sender && kafka) return { nodeId: kafka, title: `${name(kafka)} is not taking events`, detail: `${name(sender)} could not send to it in time. Open the log to see why.` };

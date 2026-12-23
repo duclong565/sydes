@@ -1,6 +1,6 @@
 import type { Graph, NodeConfig } from './design.js';
 
-const DEFAULTS: NodeConfig = { latencyMs: 0, errorRate: 0, msPerKb: 0, partitions: 1 };
+const DEFAULTS: NodeConfig = { latencyMs: 0, errorRate: 0, msPerKb: 0, concurrency: 0, partitions: 1 };
 
 /** What the containers were built from. Load settings are left out: they are read from the canvas on every load. */
 function fingerprint(g: Graph): string {

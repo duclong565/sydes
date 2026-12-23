@@ -1,7 +1,7 @@
 import { slugify } from './slug.js';
 
 export type NodeType = 'service' | 'kafka' | 'worker' | 'db' | 'lb';
-export interface NodeConfig { latencyMs?: number; errorRate?: number; partitions?: number; loadRate?: number; msPerKb?: number; loadBodyKb?: number }
+export interface NodeConfig { latencyMs?: number; concurrency?: number; errorRate?: number; partitions?: number; loadRate?: number; msPerKb?: number; loadBodyKb?: number }
 export interface GraphNode { id: string; type: NodeType; label: string; config?: NodeConfig }
 export interface GraphEdge { source: string; target: string }
 /** What the agent receives. */

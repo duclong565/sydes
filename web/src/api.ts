@@ -41,6 +41,7 @@ export interface TargetResult {
   droppedRps: number;
   errorRate: number;
   latencyAvgMs: number;
+  answeredAvgMs: number | null; // without failed requests; null = none was answered
   latencyP95Ms: number;
   latencyMaxMs: number;
   saturated: boolean;
@@ -48,6 +49,7 @@ export interface TargetResult {
 export interface NodeTiming {
   nodeId: string; requests: number; avgMs: number; ownMs: number;
   ok: number; failedOwn: number; failedCall: number; failedPublish: number;
+  refused: number; // turned away because it was full; not part of requests
 }
 export interface QueueResult { nodeId: string; published: number; grew: number; behind: boolean }
 export interface LoadResult {

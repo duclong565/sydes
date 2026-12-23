@@ -6,17 +6,18 @@ export interface Reading {
   cpuPercent: number; memMB: number;
   finished?: number; busySec?: number; waitSec?: number; inFlight?: number;
   ok?: number; failedOwn?: number; failedCall?: number; failedPublish?: number;
+  refused?: number; lineSec?: number; inLine?: number;
   consumed?: number; published?: number; waiting?: number; writes?: number;
 }
 /** Per second, between two readings. Absent = not known. */
 export interface Rates {
-  arriving?: number; finished?: number; onward?: number; ok?: number; failed?: number;
+  arriving?: number; finished?: number; onward?: number; ok?: number; failed?: number; refused?: number;
   ownMs?: number;
   consumed?: number; published?: number; writes?: number;
 }
 export interface Live { reading: Reading; rates: Rates; seenAt: number }
 
-const TOTALS = ['finished', 'busySec', 'waitSec', 'ok', 'failedOwn', 'failedCall', 'failedPublish', 'consumed', 'published', 'writes'] as const;
+const TOTALS = ['finished', 'busySec', 'waitSec', 'ok', 'failedOwn', 'failedCall', 'failedPublish', 'refused', 'lineSec', 'consumed', 'published', 'writes'] as const;
 
 export function rates(prev: Reading | undefined, now: Reading): Rates {
   const sec = prev ? (now.at - prev.at) / 1000 : 0;
@@ -33,11 +34,12 @@ export function rates(prev: Reading | undefined, now: Reading): Rates {
   if (grew.finished !== undefined && prev.inFlight !== undefined && now.inFlight !== undefined) {
     const own = grew.failedOwn ?? 0;
     out.finished = grew.finished / sec;
-    out.arriving = Math.max(0, grew.finished + now.inFlight - prev.inFlight) / sec;
+    out.refused = (grew.refused ?? 0) / sec;
+    out.arriving = Math.max(0, grew.finished + now.inFlight - prev.inFlight) / sec + out.refused;
     out.onward = Math.max(0, grew.finished - own) / sec;
     out.ok = (grew.ok ?? 0) / sec;
     out.failed = (own + (grew.failedCall ?? 0) + (grew.failedPublish ?? 0)) / sec;
-    if (grew.finished > 0) out.ownMs = (Math.max(0, (grew.busySec ?? 0) - (grew.waitSec ?? 0)) / grew.finished) * 1000;
+    if (grew.finished > 0) out.ownMs = (Math.max(0, (grew.busySec ?? 0) - (grew.waitSec ?? 0) - (grew.lineSec ?? 0)) / grew.finished) * 1000;
   }
   return out;
 }
@@ -76,8 +78,14 @@ export function facts(g: Graph, id: string, now: Now, load: LoadTarget[]): Facts
   const make = (title: string, value: number | undefined, unit: Facts['unit'], word: string, rows: Facts['rows'], more: Partial<Facts> = {}): Facts =>
     ({ title, value: value ?? null, unit, rows, short: value === undefined ? 'No live data' : `${unit ? per(value) : num(value)}${word}`, ...more });
   switch (node?.type) {
-    case 'service':
-      return make('Requests inside right now', reading?.inFlight, '', ' inside', [['Arriving', per(r.arriving)], ['Own time', ms(r.ownMs)], ['Failing', per(r.failed)]]);
+    case 'service': {
+      const [places, inLine] = [node.config?.concurrency, reading?.inLine];
+      return make('Requests inside right now', reading?.inFlight, '', ' inside', [
+        ['Arriving', per(r.arriving)], ['Own time', ms(r.ownMs)],
+        ...(places ? [['In line', inLine === undefined ? '—' : num(inLine)], ['Turned away', per(r.refused)]] as Facts['rows'] : []),
+        ['Failing', per(r.failed)],
+      ], places && reading?.inFlight !== undefined && inLine !== undefined ? { short: `${num(reading.inFlight - inLine)} of ${num(places)} inside${inLine > 0 ? `, ${num(inLine)} in line` : ''}` } : {});
+    }
     case 'worker': {
       const delay = node.config?.latencyMs ?? 0;
       const cap = delay > 0 ? 1000 / delay : undefined;

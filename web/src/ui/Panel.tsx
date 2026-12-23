@@ -25,7 +25,7 @@ interface Props {
 const ABOUT: Record<PartKind, string> = {
   gen: 'Sends requests to your system, the way real users would.',
   lb: 'Takes turns: each request goes to the next service in line.',
-  service: 'Answers requests. The slower it is, the more requests it holds at once.',
+  service: 'Answers requests. A request keeps its place inside until it is answered, also while this service waits for another one.',
   kafka: 'Keeps events until a worker is ready. More partitions let more workers share the job.',
   worker: 'Takes events from Kafka one at a time.',
   db: 'Stores what your workers write.',
@@ -186,6 +186,8 @@ function PartBox({ node, run, live, now, facts, time, openLog }: Props & { node:
         <NumberField label={type === 'service' ? 'Requests that fail' : 'Events that fail'} unit="%" whole={false} value={Math.round((c.errorRate ?? 0) * 10_000) / 100} min={0} max={100} slider={{ max: 100, step: 1 }}
           onChange={(percent) => set({ errorRate: Math.round(percent * 100) / 10_000 })} />
       )}
+      {type === 'service' && <NumberField label="Handles at once" value={c.concurrency} min={1} max={1000} onChange={(concurrency) => set({ concurrency })} onClear={() => set({ concurrency: undefined })} />}
+      {type === 'service' && <p className="note">{c.concurrency ? `As many again can wait in line. The rest is turned away.` : 'Leave empty for no limit.'}</p>}
       {type === 'service' && (
         <details>
           <summary>More</summary>

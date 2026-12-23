@@ -26,6 +26,7 @@ export function noteOf(d: Design, id: string, facts: Facts | null): string {
   if (facts) return facts.note ?? facts.short;
   const n = d.nodes.find((x) => x.id === id);
   if (!n) return '';
+  if (n.config?.concurrency) return `${n.config.latencyMs ?? 0} ms, ${n.config.concurrency} at once`;
   if (n.type === 'service' || n.type === 'worker') return `Takes ${n.config?.latencyMs ?? 0} ms`;
   if (n.type === 'kafka') { const p = n.config?.partitions ?? 1; return `${p} partition${p === 1 ? '' : 's'}`; }
   return n.label === KIND_NAME[n.type] ? '' : KIND_NAME[n.type];
@@ -34,5 +35,5 @@ export function noteOf(d: Design, id: string, facts: Facts | null): string {
 export const sameSettings = (a: Graph, b: GraphNode): boolean => {
   const old = a.nodes.find((n) => n.id === b.id)?.config ?? {};
   const now = b.config ?? {};
-  return (['latencyMs', 'errorRate', 'msPerKb'] as const).every((k) => (old[k] ?? 0) === (now[k] ?? 0)) && (old.partitions ?? 1) === (now.partitions ?? 1);
+  return (['latencyMs', 'errorRate', 'msPerKb', 'concurrency'] as const).every((k) => (old[k] ?? 0) === (now[k] ?? 0)) && (old.partitions ?? 1) === (now.partitions ?? 1);
 };

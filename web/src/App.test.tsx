@@ -32,8 +32,8 @@ const saga: Graph = {
 };
 const services = saga.nodes.map((n) => ({ name: `sds-saga-${n.label.toLowerCase()}-1`, state: 'running', health: 'healthy' }));
 const result = (over: object = {}) => ({
-  startedAt: 1, perNode: [{ nodeId: 'o', requests: 900, avgMs: 22, ownMs: 21, ok: 900, failedOwn: 0, failedCall: 0, failedPublish: 0 }], perNodeComplete: true, queues: [{ nodeId: 'k', published: 900, grew: 0, behind: false }],
-  perTarget: [{ slug: 'order', targetRps: 100, achievedRps: 90, requests: 900, dropped: 100, droppedRps: 10, errorRate: 0, latencyAvgMs: 22, latencyP95Ms: 31, latencyMaxMs: 64, saturated: false }],
+  startedAt: 1, perNode: [{ nodeId: 'o', requests: 900, avgMs: 22, ownMs: 21, ok: 900, failedOwn: 0, failedCall: 0, failedPublish: 0, refused: 0 }], perNodeComplete: true, queues: [{ nodeId: 'k', published: 900, grew: 0, behind: false }],
+  perTarget: [{ slug: 'order', targetRps: 100, achievedRps: 90, requests: 900, dropped: 100, droppedRps: 10, errorRate: 0, latencyAvgMs: 22, answeredAvgMs: 22, latencyP95Ms: 31, latencyMaxMs: 64, saturated: false }],
   total: { requests: 900, targetRps: 100, achievedRps: 90, dropped: 100, droppedRps: 10, errorRate: 0 }, ...over,
 });
 let replies: Record<string, unknown>;

@@ -160,8 +160,8 @@ function Details({ measured: { result, graph }, stale, onClose }: { measured: Me
       {!result.perNodeComplete && <p>Not every service could be measured.</p>}
       {result.perNode.length > 0 && (
         <table>
-          <thead><tr><th>Service</th><th>Requests</th><th>Failed itself</th><th>Own time, ms</th><th>With waiting, ms</th></tr></thead>
-          <tbody>{result.perNode.map((t) => <tr key={t.nodeId}><th>{name(t.nodeId)}</th><td>{num(t.requests)}</td><td>{num(t.failedOwn)}</td><td>{t.ownMs.toFixed(1)}</td><td>{t.avgMs.toFixed(1)}</td></tr>)}</tbody>
+          <thead><tr><th>Service</th><th>Requests</th><th>Failed itself</th><th>Turned away</th><th>Own time, ms</th><th>With waiting, ms</th></tr></thead>
+          <tbody>{result.perNode.map((t) => <tr key={t.nodeId}><th>{name(t.nodeId)}</th><td>{num(t.requests)}</td><td>{num(t.failedOwn)}</td><td>{num(t.refused)}</td><td>{t.ownMs.toFixed(1)}</td><td>{t.avgMs.toFixed(1)}</td></tr>)}</tbody>
         </table>
       )}
     </Dialog>

@@ -20,6 +20,7 @@ describe('noteOf', () => {
   const d = fromGraph({ experimentId: 'saga', nodes: [node, { id: 'd', type: 'db', label: 'Orders' }], edges: [] });
   it('states the setting before a run and the measured number during one', () => {
     expect(noteOf(d, 'o', null)).toBe('Takes 20 ms');
+    expect(noteOf(fromGraph({ experimentId: 'x', nodes: [{ ...node, config: { latencyMs: 40, concurrency: 4 } }], edges: [] }), 'o', null)).toBe('40 ms, 4 at once');
     expect(noteOf(d, 'd', null)).toBe('Database');
     expect(noteOf(d, '@generator', null)).toBe('Set to 50 requests/s');
     expect(noteOf(d, 'o', { title: '', value: 96, unit: '', short: '96 inside', rows: [] })).toBe('96 inside');
