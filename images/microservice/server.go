@@ -80,7 +80,9 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 
 	if s.cfg.UpstreamHTTP != "" {
 		// Body intentionally dropped — this is a traffic simulator, not a proxy.
+		sent := time.Now()
 		resp, err := s.client.Post(s.cfg.UpstreamHTTP, "application/json", http.NoBody)
+		s.metrics.DownstreamWait.Add(time.Since(sent).Seconds())
 		if err != nil || resp.StatusCode >= 500 {
 			if resp != nil {
 				resp.Body.Close()
@@ -95,7 +97,10 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		payload := []byte(fmt.Sprintf(`{"ts":%d}`, time.Now().UnixMilli()))
-		if err := s.publisher.Publish(ctx, payload); err != nil {
+		sent := time.Now()
+		err := s.publisher.Publish(ctx, payload)
+		s.metrics.DownstreamWait.Add(time.Since(sent).Seconds())
+		if err != nil {
 			s.respond(w, http.StatusServiceUnavailable, map[string]string{"error": "publish"})
 			return
 		}

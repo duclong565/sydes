@@ -11,10 +11,11 @@ import (
 // Metrics holds the app's Prometheus collectors and a private registry so tests
 // stay isolated from the global default registry.
 type Metrics struct {
-	reg      *prometheus.Registry
-	Requests *prometheus.CounterVec
-	Duration prometheus.Histogram
-	InFlight prometheus.Gauge
+	reg            *prometheus.Registry
+	Requests       *prometheus.CounterVec
+	Duration       prometheus.Histogram
+	InFlight       prometheus.Gauge
+	DownstreamWait prometheus.Counter // part of Duration spent waiting on others
 }
 
 // NewMetrics builds and registers all collectors, including Go/process baseline
@@ -36,8 +37,12 @@ func NewMetrics() *Metrics {
 			Name: "http_in_flight_requests",
 			Help: "Number of in-flight HTTP requests.",
 		}),
+		DownstreamWait: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "downstream_wait_seconds_total",
+			Help: "Seconds spent waiting for the upstream call and the Kafka publish.",
+		}),
 	}
-	reg.MustRegister(m.Requests, m.Duration, m.InFlight)
+	reg.MustRegister(m.Requests, m.Duration, m.InFlight, m.DownstreamWait)
 	reg.MustRegister(collectors.NewGoCollector())
 	reg.MustRegister(collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m

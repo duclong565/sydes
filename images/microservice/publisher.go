@@ -18,6 +18,9 @@ func NewKafkaPublisher(broker, topic string) *KafkaPublisher {
 		Topic:        topic,
 		Balancer:     &kafka.LeastBytes{},
 		WriteTimeout: 2 * time.Second,
+		// Each request waits for its publish. kafka-go's default 1s batching window
+		// would add ~0.5s of latency the simulated system does not have.
+		BatchTimeout: 10 * time.Millisecond,
 		RequiredAcks: kafka.RequireOne,
 	}}
 }

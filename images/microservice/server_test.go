@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +201,69 @@ func TestDelayMs(t *testing.T) {
 	// MsPerKb = 0 → body size has no effect (back-compat)
 	if got := delayMs(Config{LatencyMS: 10}, 64*1024, 0); got != 10 {
 		t.Errorf("delayMs(no msPerKb) = %v, want 10", got)
+	}
+}
+
+type slowPublisher struct {
+	delay time.Duration
+	err   error
+}
+
+func (p slowPublisher) Publish(context.Context, []byte) error {
+	time.Sleep(p.delay)
+	return p.err
+}
+
+// metricValue reads one unlabelled sample from the /metrics text, as the agent does.
+func metricValue(t *testing.T, m *Metrics, name string) float64 {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, line := range strings.Split(rec.Body.String(), "\n") {
+		if v, ok := strings.CutPrefix(line, name+" "); ok {
+			f, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				t.Fatalf("parse %q: %v", line, err)
+			}
+			return f
+		}
+	}
+	t.Fatalf("metric %s not exposed", name)
+	return 0
+}
+
+func TestRoot_DownstreamWait(t *testing.T) {
+	const wait = 30 * time.Millisecond
+	upstream := func(status int) string {
+		u := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(wait)
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(u.Close)
+		return u.URL
+	}
+	cases := []struct {
+		name  string
+		cfg   Config
+		pub   Publisher
+		waits bool
+	}{
+		{"upstream ok", Config{UpstreamHTTP: upstream(200)}, nil, true},
+		{"upstream fails", Config{UpstreamHTTP: upstream(500)}, nil, true},
+		{"publish fails", Config{}, slowPublisher{wait, errors.New("broker down")}, true},
+		{"own latency only", Config{LatencyMS: 30}, nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := NewMetrics()
+			post(NewServer(c.cfg, stubRand{float: 1}, m, c.pub))
+			got := metricValue(t, m, "downstream_wait_seconds_total")
+			if c.waits && got < wait.Seconds() {
+				t.Errorf("wait = %v, want >= %v", got, wait.Seconds())
+			}
+			if !c.waits && got != 0 {
+				t.Errorf("wait = %v, want 0", got)
+			}
+		})
 	}
 }

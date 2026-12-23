@@ -33,7 +33,8 @@ export const serviceHandler: NodeHandler = {
     }
     return {
       name: slugify(node.label),
-      image: 'sds/microservice',
+      // Bump when the image's behaviour changes, so preflight asks for a rebuild instead of running a stale one.
+      image: 'sds/microservice:2',
       environment: env,
       ...(kafkaDeps.length > 0 ? { dependsOn: kafkaDeps } : {}),
     };

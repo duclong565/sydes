@@ -37,7 +37,7 @@ describe('serviceHandler.compile', () => {
     };
     const svc = serviceHandler.compile(g.nodes[0]!, idxFor(g));
     expect(svc.name).toBe('order-service');
-    expect(svc.image).toBe('sds/microservice');
+    expect(svc.image).toBe('sds/microservice:2');
     expect(svc.environment.LATENCY_MS).toBe('20');
     expect(svc.environment.ERROR_RATE).toBe('0.01');
     expect(svc.environment.DB_URL).toBe('postgres://postgres:sds@orders-db:5432/postgres?sslmode=disable');

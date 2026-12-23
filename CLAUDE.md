@@ -104,7 +104,7 @@ npm run dev              # agent (tsx watch) + Vite SPA together (Vite proxies /
 npm run agent:dev        # just the agent on :8787
 npm --prefix web run test    # SPA component tests (RTL)
 npm --prefix web run build   # build the SPA → web/dist (agent serves it when present)
-docker build -t sds/microservice ./images/microservice
+docker build -t sds/microservice:2 ./images/microservice
 docker build -t sds/worker ./images/worker
 RUN_DOCKER=1 npx vitest run <file>.smoke.test.ts     # gated real-Docker smokes
 ```
