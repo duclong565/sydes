@@ -1,3 +1,5 @@
+import type { Graph } from './store.js';
+
 export interface GraphLike {
   experimentId: string;
   nodes: unknown[];
@@ -21,6 +23,17 @@ export interface RunStatus {
   state: 'starting' | 'running' | 'error' | 'stopped';
   services: ServiceRow[];
   error?: string;
+  lastLoad?: K6Result;
+  loadInFlight?: boolean;
+}
+
+export interface ActiveRun {
+  runId: string;
+  state: RunStatus['state'];
+  error?: string;
+  graph: Graph;
+  lastLoad?: K6Result;
+  loadInFlight: boolean;
 }
 
 export interface TargetResult {
@@ -72,6 +85,7 @@ export const api = {
     jsonFetch<CompileResult>('/api/compile', { method: 'POST', body: JSON.stringify({ graph }) }),
   run: (graph: GraphLike) =>
     jsonFetch<RunResult>('/api/run', { method: 'POST', body: JSON.stringify({ graph }) }),
+  runs: () => jsonFetch<ActiveRun[]>('/api/runs'),
   status: (runId: string) => jsonFetch<RunStatus>(`/api/status/${runId}`),
   stop: (runId: string) =>
     jsonFetch<{ runId: string; state: string }>('/api/stop', { method: 'POST', body: JSON.stringify({ runId }) }),

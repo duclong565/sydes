@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App.js';
 import { api } from './api.js';
-import { useGraphStore } from './store.js';
+import { useGraphStore, type Graph } from './store.js';
 import { useMetricsStore } from './metrics-store.js';
 
 const exampleList = [
@@ -272,5 +272,87 @@ describe('App brick 5 (run load)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Run load' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Run load' })).toBeDisabled();
+  });
+});
+
+const sagaGraph: Graph = {
+  experimentId: 'saga',
+  nodes: [
+    { id: 'o', type: 'service', label: 'Order Service', config: { latencyMs: 20, loadRate: 50 } },
+    { id: 'k', type: 'kafka', label: 'Order Events' },
+  ],
+  edges: [{ source: 'o', target: 'k' }],
+};
+const activeRun = (graph: Graph) => ({ runId: graph.experimentId, state: 'running', graph, loadInFlight: false });
+type Reply = unknown | ((body: string) => Response | Promise<Response>);
+/** Agent stand-in: longest matching path wins; a function reply can fail or change over time. */
+function agent(replies: Record<string, Reply>) {
+  const all: Record<string, Reply> = { '/api/examples': [], '/api/status/': { runId: 'saga', state: 'running', services: [] }, ...replies };
+  const mock = vi.fn(async (url: string, init?: RequestInit) => {
+    const path = Object.keys(all).filter((p) => url.startsWith(p)).sort((a, b) => b.length - a.length)[0];
+    const reply = path ? all[path] : {};
+    return typeof reply === 'function' ? reply(String(init?.body ?? '')) : new Response(JSON.stringify(reply));
+  });
+  vi.stubGlobal('fetch', mock);
+  return { calls: () => mock.mock.calls.map(([url]) => url) };
+}
+const store = () => useGraphStore.getState();
+
+describe('App reattach after refresh', () => {
+  it('picks up the live run on an empty canvas', async () => {
+    agent({ '/api/runs': [activeRun(sagaGraph)] });
+    render(<App />);
+    await waitFor(() => expect(store().toGraph()).toEqual(sagaGraph));
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+    await waitFor(() => expect(MockWS.last?.url).toContain('/api/metrics/saga'));
+  });
+
+  it('prefers the run that matches the canvas', async () => {
+    store().loadExample({ ...sagaGraph, experimentId: 'b' });
+    agent({ '/api/runs': [activeRun(sagaGraph), activeRun({ ...sagaGraph, experimentId: 'b' })] });
+    render(<App />);
+    await waitFor(() => expect(MockWS.last?.url).toContain('/api/metrics/b'));
+  });
+
+  it('keeps the drawing and says so when the agent is unreachable', async () => {
+    store().loadExample(sagaGraph);
+    agent({ '/api/runs': () => Promise.reject(new Error('down')) });
+    render(<App />);
+    await waitFor(() => expect(screen.getByText(/reach the agent/)).toBeInTheDocument());
+    expect(store().toGraph()).toEqual(sagaGraph);
+  });
+
+  it('follows a load that was already running, then shows its result', async () => {
+    let done = false;
+    const lastLoad = {
+      perTarget: [{ slug: 'order-service', targetRps: 50, achievedRps: 50, requests: 500, dropped: 0, droppedRps: 0, errorRate: 0, latencyAvgMs: 9, latencyP95Ms: 18, latencyMaxMs: 61, saturated: false }],
+      total: { requests: 500, targetRps: 50, achievedRps: 50, dropped: 0, droppedRps: 0, errorRate: 0 }, perNode: [],
+    };
+    agent({
+      '/api/runs': [{ ...activeRun(sagaGraph), loadInFlight: true }],
+      '/api/status/': () => new Response(JSON.stringify({ runId: 'saga', state: 'running', services: [], ...(done ? { loadInFlight: false, lastLoad } : { loadInFlight: true }) })),
+    });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Running load…' })).toBeDisabled();
+    done = true;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Run load' })).toBeEnabled(), { timeout: 4000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Metrics' }));
+    if (!screen.queryByText('Load results')) await userEvent.click(screen.getByRole('button', { name: /expand/ }));
+    expect(screen.getByText('order-service')).toBeInTheDocument();
+  });
+
+  it('recovers when a failed run is started again under the same name', async () => {
+    let runs = 0;
+    agent({
+      '/api/run': () => { runs += 1; return new Response(JSON.stringify({ runId: 'saga', state: 'starting' })); },
+      '/api/runs': [],
+      '/api/status/': () => new Response(JSON.stringify({ runId: 'saga', services: [], ...(runs > 1 ? { state: 'running' } : { state: 'error', error: 'port taken' }) })),
+    });
+    store().loadExample(sagaGraph);
+    render(<App />);
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(screen.getAllByText(/port taken/).length).toBeGreaterThan(0));
+    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await waitFor(() => expect(screen.getByText('● Running')).toBeInTheDocument());
   });
 });

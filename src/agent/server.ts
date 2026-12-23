@@ -69,12 +69,17 @@ export function buildServer(deps: AgentDeps): AgentServer {
     return reply.code(202).send({ runId: id, state: rec.state });
   });
 
+  app.get('/api/runs', async () =>
+    runs.active().map((r) => ({
+      runId: r.id, state: r.state, error: r.error, graph: r.graph, lastLoad: r.lastLoad, loadInFlight: r.loadInFlight ?? false,
+    })));
+
   app.get('/api/status/:runId', async (req, reply) => {
     const { runId } = req.params as { runId: string };
     const rec = runs.get(runId);
     if (!rec) return reply.code(404).send({ error: 'unknown runId' });
     if (rec.state === 'running') rec.services = await controller.status(runId);
-    return { runId, state: rec.state, services: rec.services, error: rec.error };
+    return { runId, state: rec.state, services: rec.services, error: rec.error, lastLoad: rec.lastLoad, loadInFlight: rec.loadInFlight ?? false };
   });
 
   app.post('/api/stop', async (req, reply) => {

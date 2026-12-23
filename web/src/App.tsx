@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type ExampleEntry, type RunStatus, type K6Result } from './api.js';
 import { useGraphStore, type Graph } from './store.js';
 import { Palette } from './Palette.js';
@@ -17,6 +17,9 @@ export function App() {
   const [compose, setCompose] = useState('');
   const [logs, setLogs] = useState('');
   const [runId, setRunId] = useState('');
+  const [runGraph, setRunGraph] = useState<Graph | null>(null); // what the containers were built from
+  const [runSeq, setRunSeq] = useState(0); // a rerun keeps its runId, so effects need this to restart
+  const ranHere = useRef(false);
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -49,9 +52,25 @@ export function App() {
   const [wsLive, setWsLive] = useState(false);
   const [durationSec, setDurationSec] = useState(10);
   const [lastLoad, setLastLoad] = useState<K6Result | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const loading = sending || (status?.loadInFlight ?? false);
 
   useEffect(() => { api.examples().then(setExamples).catch(() => setError('failed to load examples')); }, []);
+
+  // After a refresh, pick up the run the agent still has.
+  useEffect(() => {
+    api.runs().then((found) => {
+      if (!Array.isArray(found) || ranHere.current) return;
+      const canvas = useGraphStore.getState();
+      const run = found.find((r) => r.runId === canvas.experimentId) ?? found[0];
+      if (!run) return;
+      if (canvas.nodes.length === 0) canvas.loadExample(run.graph);
+      setRunGraph(run.graph);
+      setStatus({ runId: run.runId, state: run.state, error: run.error, services: [], loadInFlight: run.loadInFlight });
+      setLastLoad(run.lastLoad ?? null);
+      setRunId(run.runId);
+    }).catch(() => setError('Cannot reach the agent. Your drawing is kept; start the agent, then reload.'));
+  }, []);
 
   // Status poll: self-cancelling, stops on terminal state.
   useEffect(() => {
@@ -62,12 +81,13 @@ export function App() {
       try { s = await api.status(runId); } catch (e) { if (active) setError(String(e)); return; }
       if (!active) return;
       setStatus(s);
+      if (s.lastLoad) setLastLoad(s.lastLoad);
       if (s.state === 'error') setError(s.error ?? 'run failed');
       if (s.state === 'starting' || s.state === 'running') setTimeout(poll, 2000);
     }
     poll();
     return () => { active = false; };
-  }, [runId]);
+  }, [runId, runSeq]);
 
   // Logs poll: only while the Logs tab is open and a run exists.
   useEffect(() => {
@@ -96,7 +116,7 @@ export function App() {
     ws.onclose = () => setWsLive(false);
     ws.onerror = () => setWsLive(false);
     return () => { ws.close(); setWsLive(false); clearMetrics(); };
-  }, [runId, state, setSnapshot, clearMetrics]);
+  }, [runId, runSeq, state, setSnapshot, clearMetrics]);
 
   async function onPreview() {
     try {
@@ -106,12 +126,17 @@ export function App() {
     } catch (e) { setError(String(e)); }
   }
   async function onRun() {
+    ranHere.current = true;
     try {
-      const r = await api.run(useGraphStore.getState().toGraph());
+      const graph = useGraphStore.getState().toGraph();
+      const r = await api.run(graph);
       if ('runId' in r) {
         setError(null);
         setStatus({ runId: r.runId, state: 'starting', services: [] }); // optimistic warmup
         setRunId(r.runId);
+        setRunGraph(graph);
+        setRunSeq((n) => n + 1);
+        setLastLoad(null);
         setDrawerTab('status');
         setDrawerOpen(true);
       } else setError(`Compile failed: ${errorText(r.errors)}`);
@@ -127,13 +152,16 @@ export function App() {
   }
   async function onRunLoad() {
     if (!runId || sources.length === 0) return;
-    setLoading(true);
+    setSending(true);
     try {
       const r = await api.load(runId, durationSec, sources);
       if ('perTarget' in r) { setLastLoad(r); setError(null); setDrawerTab('metrics'); setDrawerOpen(true); }
       else setError(`Load failed: ${r.error ?? errorText(r.errors ?? [])}`);
     } catch (e) { setError(String(e)); }
-    finally { setLoading(false); }
+    finally {
+      setSending(false);
+      setStatus((s) => s && { ...s, loadInFlight: false }); // do not wait for the next poll
+    }
   }
   function onLoadExample(id: string) {
     const ex = examples.find((e) => e.id === id);

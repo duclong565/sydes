@@ -93,4 +93,44 @@ describe('POST /api/run + status + stop', () => {
       rmSync(runRoot, { recursive: true, force: true });
     }
   });
+
+  it('lists live runs with their graph, and forgets them once stopped', async () => {
+    const { app, runs, runRoot } = newServer();
+    const list = async () => (await app.inject({ method: 'GET', url: '/api/runs' })).json();
+    try {
+      expect(await list()).toEqual([]);
+      await app.inject({ method: 'POST', url: '/api/run', payload: { graph: sagaGraph } });
+      await runs.get('saga')!.task;
+      expect(await list()).toEqual([{ runId: 'saga', state: 'running', graph: sagaGraph, loadInFlight: false }]);
+      const status = await app.inject({ method: 'GET', url: '/api/status/saga' });
+      expect(status.json()).toMatchObject({ loadInFlight: false });
+      await app.inject({ method: 'POST', url: '/api/stop', payload: { runId: 'saga' } });
+      expect(await list()).toEqual([]);
+    } finally {
+      rmSync(runRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each([0, 1])('stays stopped when Stop arrives while the stack is starting (compose up exits %i)', async (code) => {
+    const runner: Runner = { run: async () => ({ code: 0, stdout: '', stderr: '' }) };
+    let finishUp = () => {};
+    const upStarted = new Promise<void>((started) => {
+      runner.run = async (argv) => {
+        if (argv.includes('up')) { started(); await new Promise<void>((r) => { finishUp = r; }); return { code, stdout: '', stderr: 'gone' }; }
+        return new FakeRunner().run(argv);
+      };
+    });
+    const runRoot = mkdtempSync(join(tmpdir(), 'sds-agent-'));
+    const { app, runs } = buildServer({ runner, runRoot });
+    try {
+      await app.inject({ method: 'POST', url: '/api/run', payload: { graph: sagaGraph } });
+      await upStarted;
+      await app.inject({ method: 'POST', url: '/api/stop', payload: { runId: 'saga' } });
+      finishUp();
+      await runs.get('saga')!.task;
+      expect((await app.inject({ method: 'GET', url: '/api/runs' })).json()).toEqual([]);
+    } finally {
+      rmSync(runRoot, { recursive: true, force: true });
+    }
+  });
 });
