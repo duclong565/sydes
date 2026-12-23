@@ -72,6 +72,11 @@ describe('the list of levels', () => {
     show('#level-2');
     expect(await button(/Equal shares/)).toBeDisabled();
   });
+  it('has a last word when everything is solved', async () => {
+    useProgress.setState({ marks: Object.fromEntries(levels.map((l) => [l.id, { done: true }])) });
+    show('#levels');
+    expect(await screen.findByText(/You solved all \d+ levels/)).toBeInTheDocument();
+  });
   it('leaves a run of another tab alone', async () => {
     show('#levels', { '/api/runs': [{ runId: 'lv_1', state: 'running', graph: levels[0] }] });
     await button(/First order/);
@@ -147,7 +152,7 @@ describe('a run', () => {
     await press(/^Hall/);
     act(() => on().connect('desk-1', 'hall-1'));
     await press('Run it');
-    expect(await screen.findByText(/kept its place for 295 ms, 254 of them waiting for Hall\./)).toBeInTheDocument();
+    expect(await screen.findByText(/kept its place for 295 ms, and 254 ms of that was waiting for Hall\./)).toBeInTheDocument();
   });
   it('keeps the last numbers in sight after a change', async () => {
     await one(end(FULL));

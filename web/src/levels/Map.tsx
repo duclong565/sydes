@@ -11,7 +11,7 @@ export function Map({ levels, error }: { levels: Level[] | null; error: string |
       <header className="top"><b className="brand">sydes</b><button className="btn" onClick={() => { location.hash = ''; }}>Free building</button></header>
       <main className="map">
         <h1>Levels</h1>
-        <p>Each level is a real system under real traffic. Build it from the bricks you get.</p>
+        <p>{levels?.every((l) => marks[l.id]?.done) ? `You solved all ${levels.length} levels. Now build a system of your own in free building.` : 'Each level is a real system under real traffic. Build it from the bricks you get.'}</p>
         {!levels && <p role="status">{error ?? 'Loading the levels.'}</p>}
         {chapters.map((c) => (
           <section key={c} aria-label={c}>

@@ -38,7 +38,7 @@ describe('checkBuild', () => {
     const message = (b: Build) => { const x = checkBuild(l, b); return x.ok ? 'ok' : x.errors[0]!.message; };
     // A service does both of its calls; an event reaches one of the workers only.
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'mail-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'other-1']))).toBe('ok');
-    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['kafka-1', 'other-1']))).toBe('Not every request passes Mail');
+    expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'mailer-1'], ['kafka-1', 'other-1']))).toBe('Not every request passes Mail or Mailer');
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1']))).toMatch(/needs a worker/);
     // Such cables turn round into an allowed one, and then lead in a circle.
     expect(message(of([TRAFFIC, 'shop-1'], ['shop-1', 'kafka-1'], ['kafka-1', 'shop-1']))).toBe('Kafka cannot send to Shop');

@@ -82,7 +82,7 @@ export function checkBuild(level: Level, build: unknown): Checked {
       const to = next(id);
       return to.length === 0 || (brickOf(id).type === 'service' ? to.every(skips) : to.some(skips));
     };
-    if (entry.some(skips)) return no(`Not every request passes ${bricks.get(group[0]!)!.name}`);
+    if (entry.some(skips)) return no(`Not every request passes ${group.map((k) => bricks.get(k)!.name).join(' or ')}`);
   }
   return { ok: true, graph, load };
 }

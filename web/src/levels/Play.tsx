@@ -35,7 +35,7 @@ function story(level: Level, d: Design, o: Outcome): [title: string, detail: str
   const full = (o.refused ?? 0) > MAX_REFUSED;
   if (jam && full && jam.refusedPerSec > 0) {
     const calls = cables(d).filter((c) => c.from === jam.nodeId).map((c) => labelOf(d, c.to)).join(' and ');
-    const held = calls && jam.waitMs > jam.ownMs ? ` Each one kept its place for ${num(jam.ownMs + jam.waitMs)} ms, ${num(jam.waitMs)} of them waiting for ${calls}.` : '';
+    const held = calls && jam.waitMs > jam.ownMs ? ` Each one kept its place for ${num(jam.ownMs + jam.waitMs)} ms, and ${num(jam.waitMs)} ms of that was waiting for ${calls}.` : '';
     return [`${labelOf(d, jam.nodeId)} was full`, `${num(jam.perSec)} requests came in each second. It turned away ${num(Math.max(1, jam.refusedPerSec))} of them.${held}`];
   }
   const title = full || o.avgMs === null ? `${percent(o.refused ?? 1)} of the requests failed` : `${num(o.avgMs)} ms. The goal is under ${num(level.goalMs)}`;
@@ -47,7 +47,7 @@ function coach(d: Design, check: Check, run: ReturnType<typeof useLevelRun>, out
   const has = (key: string) => d.nodes.some((n) => keyOf(n.id) === key);
   if (run.busy) return run.load ? 'Each cube is a request. The ones on the brick are waiting for an answer.' : 'Starting a real container on your computer.';
   if (outcome?.result === 'passed') return '';
-  if (has('slow')) return failedBefore ? 'Too slow. Click Slow menu, then press Remove part.' : 'This menu page already works. Press Run it and see how fast it is.';
+  if (has('slow')) return failedBefore ? 'Too slow. Click the brick of Slow menu, then press Remove part.' : 'This menu page already works. Press Run it and see how fast it is.';
   if (!has('quick')) return 'Drag Quick menu onto the board. It takes 40 ms.';
   return check.ok ? 'Same traffic as before. Run it again.' : 'Pull a cable from the white plug on the traffic generator to Quick menu.';
 }
@@ -237,7 +237,7 @@ export function Play({ level, next }: { level: Level; next: Level | null }) {
           {level.id > 0 && (
             <>
               <h2 id="dock-call">Call it</h2>
-              <p>{failed.includes(key) ? 'You have seen this build fail. Change it to call again.' : callable.length < 2 ? 'With one kind of brick there is nothing to guess.' : 'Think it will jam? Say where first. A right call is marked on the map.'}</p>
+              <p>{failed.includes(key) ? 'You have seen this build fail. Change it to call again.' : callable.length === 0 ? 'Build something first.' : callable.length < 2 ? 'With one kind of brick there is nothing to guess.' : 'Think it will jam? Say where first. A right call is marked on the map.'}</p>
               <div className="act calls">{callable.map((b) => <button key={b.key} className="btn small" aria-pressed={call === b.key} disabled={run.busy || failed.includes(key) || callable.length < 2} onClick={() => setCall(call === b.key ? null : b.key)}>{b.name}</button>)}</div>
             </>
           )}

@@ -60,8 +60,8 @@ const FEEDS: Record<PartKind, PartKind[]> = { gen: ['lb', 'service'], lb: ['serv
 const WHY: Record<PartKind, string> = {
   gen: 'Send traffic to a service or a load balancer.',
   lb: 'A load balancer sends to services.',
-  service: 'A service sends to services or Kafka. Writing to a database is a worker’s job.',
-  kafka: 'Only workers can read from Kafka.',
+  service: 'A service sends to services or to a queue. Writing to a database is a worker’s job.',
+  kafka: 'Only workers can read from a queue.',
   worker: 'A worker can only write to a database.',
   db: 'A database only receives data.',
 };
@@ -71,6 +71,7 @@ export function canConnect(d: Pick<Design, 'nodes' | 'edges'>, from: string, to:
   const [a, b] = [kindOf(d, from), kindOf(d, to)];
   if (!a || !b) return 'That part is no longer there.';
   if (from === to) return 'A part cannot send to itself.';
+  if (b === 'lb' && a !== 'gen') return 'A balancer goes right after the traffic. Nothing else can send to it.';
   if (!FEEDS[a].includes(b)) return WHY[a];
   return cables(d).some((c) => c.from === from && c.to === to) ? 'These two are already connected.' : true;
 }
