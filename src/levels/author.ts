@@ -67,7 +67,7 @@ export function estimate(level: Level, b: Build): Estimate {
       if (level.keepUp && counted.has(id)) {
         // Overloaded workers only count as a clear fail when the queue they leave is clearly too long.
         const waiting = shares.reduce((sum, s) => sum + (s.low / lanes) * Math.max(0, 1 - 1 / use(s.w, s.low)), 0);
-        if (waiting >= CLEARLY_BEHIND * 1.25) least = Math.max(least, ...shares.map((s) => use(s.w, s.low)));
+        if (waiting >= CLEARLY_BEHIND * 1.5) least = Math.max(least, ...shares.map((s) => use(s.w, s.low)));
         most = Math.max(most, ...shares.map((s) => use(s.w, s.high)));
       }
     }

@@ -5,8 +5,8 @@ import type { Level, Outcome } from './types.js';
 export const MAX_REFUSED = 0.01;
 /** Readings are taken moments apart, so a kind of worker that did everything can come out a little short. */
 const ALL = 0.95;
-/** Share of the events still waiting. Right builds left up to 3.3% on a very busy computer, wrong ones at least 9%. */
-export const CLEARLY_BEHIND = 0.06;
+/** Share of the events still waiting. Right builds left up to 3.3% on a very busy computer, wrong ones at least 7.7%. */
+export const CLEARLY_BEHIND = 0.05;
 
 /** Every part that requests from these entries can reach. */
 function reach(graph: Graph, from: string[]): Set<string> {
